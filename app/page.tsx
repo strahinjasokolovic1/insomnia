@@ -61,24 +61,58 @@ function RestaurantContent() {
   useEffect(() => {
     const urlUuid = searchParams.get('table');
     const storedUuid = sessionStorage.getItem('active_table_uuid');
-    const currentUuid = urlUuid || storedUuid;
 
     const initSession = async () => {
-      if (!currentUuid) { setHasCheckedSession(true); return; }
+      // 1. LOGIKA ZA PROMENU STOLA
+      // Ako imamo URL parametar i on se razlikuje od onoga što je u memoriji
+      if (urlUuid && storedUuid && urlUuid !== storedUuid) {
+        console.log("Detektovan novi sto. Resetujem sesiju...");
+        await supabase.auth.signOut(); // Izloguj ga sa starog stola
+        setIsAuthenticated(false);
+        setRealTableId(null);
+        // Ne radimo return ovde, pustićemo ga da nastavi dole sa novim urlUuid-om
+      }
+
+      // Definisanje koji UUID zapravo koristimo
+      const currentUuid = urlUuid || storedUuid;
+
+      if (!currentUuid) { 
+        setHasCheckedSession(true); 
+        return; 
+      }
+
+      // Ako je došao preko novog linka, ažuriraj memoriju i očisti URL
       if (urlUuid) {
         sessionStorage.setItem('active_table_uuid', urlUuid);
         window.history.replaceState({}, '', window.location.pathname);
       }
+
+      // Provera sesije i podataka o stolu
       const { data: { session } } = await supabase.auth.getSession();
-      const { data: tableData } = await supabase.from('Table').select('idTable, waiterCall').eq('uuid', currentUuid).single();
+      const { data: tableData } = await supabase
+        .from('Table')
+        .select('idTable, waiterCall')
+        .eq('uuid', currentUuid)
+        .single();
       
       if (tableData) {
         setRealTableId(tableData.idTable.toString());
         setIsWaiterCalled(tableData.waiterCall);
-        if (session) { setIsAuthenticated(true); await fetchProductsWithCategories(); }
+        
+        // Puštamo ga unutra samo ako ima sesiju I ako nismo upravo radili switch stola
+        if (session && (!urlUuid || urlUuid === storedUuid)) { 
+          setIsAuthenticated(true); 
+          await fetchProductsWithCategories(); 
+        } else if (urlUuid && urlUuid !== storedUuid) {
+          // Ako je skenirao novi sto, čak i ako postoji stara sesija u auth-u, 
+          // signOut() iznad će se pobrinuti da session ovde bude null u sledećem renderu,
+          // ali za svaki slučaj forsiramo login ekran:
+          setIsAuthenticated(false);
+        }
       }
       setHasCheckedSession(true);
     };
+
     initSession();
   }, [searchParams]);
 

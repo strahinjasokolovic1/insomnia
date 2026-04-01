@@ -6,12 +6,10 @@ import { supabase } from '../utils/supabase/client';
 export default function Menu({ products }: { products: any[] }) {
   const [activeTab, setActiveTab] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
-  const [appliedSearch, setAppliedSearch] = useState<string>("");
   const [isHottestMode, setIsHottestMode] = useState(false);
   const [hottestStats, setHottestStats] = useState<any[]>([]);
   const [giftingTo, setGiftingTo] = useState<any>(null);
 
-  // POMOĆNE PROMENLJIVE ZA STILOVE
   const isGifting = !!giftingTo;
   const isOnlyHottest = isHottestMode && !isGifting;
 
@@ -28,12 +26,34 @@ export default function Menu({ products }: { products: any[] }) {
     
     const fetchHottestData = async () => {
       const now = new Date();
-      const { data } = await supabase
-        .from('product_hottest_stats')
-        .select('*')
-        .eq('year', now.getFullYear())
-        .eq('month', now.getMonth() + 1);
-      if (data) setHottestStats(data);
+      const currentDay = now.getDate();
+      const currentMonth = now.getMonth() + 1;
+      const currentYear = now.getFullYear();
+
+      let query = supabase.from('ProductHistory').select('idProduct, numOfOrders, month, year');
+
+      if (currentDay < 12) {
+        const prevMonth = currentMonth === 1 ? 12 : currentMonth - 1;
+        const prevYear = currentMonth === 1 ? currentYear - 1 : currentYear;
+        query = query.or(`and(month.eq.${currentMonth},year.eq.${currentYear}),and(month.eq.${prevMonth},year.eq.${prevYear})`);
+      } else {
+        query = query.eq('month', currentMonth).eq('year', currentYear);
+      }
+
+      const { data, error } = await query;
+      
+      if (!error && data) {
+        const combinedStats = data.reduce((acc: any[], curr: any) => {
+          const existing = acc.find(item => Number(item.idProduct) === Number(curr.idProduct));
+          if (existing) {
+            existing.numOfOrders += curr.numOfOrders;
+          } else {
+            acc.push({ idProduct: curr.idProduct, numOfOrders: curr.numOfOrders });
+          }
+          return acc;
+        }, []);
+        setHottestStats(combinedStats);
+      }
     };
     
     fetchHottestData();
@@ -41,35 +61,51 @@ export default function Menu({ products }: { products: any[] }) {
   }, []);
 
   const displayProducts = useMemo(() => {
-    let filtered = products;
-    if (appliedSearch.trim()) {
+    let filtered = [...products];
+
+    // 1. Prvo filtriramo po kategoriji (ako je izabrana)
+    if (activeTab !== "") {
+      filtered = filtered.filter(p => p.category === activeTab);
+    }
+
+    // 2. Pretraga (ako se kuca)
+    if (searchTerm.trim()) {
       filtered = filtered.filter(p => 
-        (p.name || p.productName || "").toString().toLowerCase().includes(appliedSearch.toLowerCase())
+        (p.productName || p.name || "").toString().toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
-    if (activeTab !== "") filtered = filtered.filter(p => p.category === activeTab);
+
+    // 3. HOTTEST LOGIKA (Sada radi unutar već filtrirane liste)
     if (isHottestMode) {
       return filtered
-        .map(p => ({ ...p, numOfOrders: hottestStats.find(s => s.idProduct === p.idProduct)?.numOfOrders || 0 }))
-        .filter(p => p.numOfOrders > 0)
-        .sort((a, b) => (b.numOfOrders || 0) - (a.numOfOrders || 0))
-        .slice(0, 8);
+        .map(p => {
+          const stats = hottestStats.find(s => Number(s.idProduct) === Number(p.idProduct));
+          return { ...p, hottestCount: stats ? stats.numOfOrders : 0 };
+        })
+        .filter(p => p.hottestCount > 0) 
+        .sort((a, b) => b.hottestCount - a.hottestCount)
+        .slice(0, 8); // Top 8 unutar izabrane kategorije
     }
+
     return filtered;
-  }, [products, appliedSearch, activeTab, isHottestMode, hottestStats]);
+  }, [products, searchTerm, activeTab, isHottestMode, hottestStats]);
 
   const groupedProducts = useMemo(() => {
     return displayProducts.reduce((acc: { [key: string]: any[] }, product) => {
-      const cat = product.category || "Ostalo";
-      if (!acc[cat]) acc[cat] = [];
-      acc[cat].push(product);
+      // Dinamički naziv sekcije
+      let sectionName = product.category || "Ostalo";
+      if (isHottestMode) {
+        sectionName = activeTab === "" ? "Najpopularnije 🔥" : `Hottest: ${activeTab} 🔥`;
+      }
+
+      if (!acc[sectionName]) acc[sectionName] = [];
+      acc[sectionName].push(product);
       return acc;
     }, {});
-  }, [displayProducts]);
+  }, [displayProducts, isHottestMode, activeTab]);
 
   const allCategories = useMemo(() => Array.from(new Set(products.map(p => p.category || "Ostalo"))), [products]);
 
-  // DINAMIČKE KLASE ZA CONTAINER
   const containerBorderClass = isGifting 
     ? "border-pink-500/50 shadow-pink-500/10" 
     : isOnlyHottest 
@@ -79,7 +115,6 @@ export default function Menu({ products }: { products: any[] }) {
   return (
     <div className={`flex flex-col w-full bg-[#111c26]/30 rounded-[2.5rem] border shadow-2xl overflow-hidden mb-24 transition-all duration-500 ${containerBorderClass}`}>
       
-      {/* PINK GIFTING BANNER */}
       {giftingTo && (
         <div className="mx-4 mt-4 p-4 bg-gradient-to-r from-pink-600 to-rose-600 rounded-2xl flex justify-between items-center animate-in slide-in-from-top duration-500 shadow-lg">
           <div className="flex items-center gap-3">
@@ -103,7 +138,6 @@ export default function Menu({ products }: { products: any[] }) {
         </div>
       )}
 
-      {/* SEARCH & HOTTEST */}
       <div className="p-4 bg-[#111c26]/95 backdrop-blur-2xl border-b border-gray-800/30 z-20">
         <div className="flex items-center gap-2 w-full">
           <div className="flex-1 min-w-0">
@@ -111,7 +145,6 @@ export default function Menu({ products }: { products: any[] }) {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && setAppliedSearch(searchTerm)}
               placeholder="Pretraži meni..."
               className={`w-full bg-[#0a1219] border rounded-2xl px-4 py-4 text-white text-base outline-none transition-all placeholder:text-gray-600 
                 ${isGifting ? "focus:border-pink-500 border-pink-900/30" : isOnlyHottest ? "focus:border-red-500 border-red-900/30" : "focus:border-blue-500 border-gray-700"}`}
@@ -131,7 +164,6 @@ export default function Menu({ products }: { products: any[] }) {
         </div>
       </div>
 
-      {/* KATEGORIJE */}
       <div className="px-3 py-4 bg-[#111c26]/80 backdrop-blur-xl border-b border-gray-800/50 overflow-x-auto no-scrollbar z-10">
         <div className="flex gap-2">
           <button
@@ -160,7 +192,6 @@ export default function Menu({ products }: { products: any[] }) {
         </div>
       </div>
 
-      {/* LISTA PROIZVODA */}
       <div className="min-h-[50vh] overflow-y-auto no-scrollbar p-4 md:p-8 bg-gradient-to-b from-transparent to-[#0a1219]/70">
         {Object.keys(groupedProducts).length > 0 ? (
           <div className="space-y-12">
