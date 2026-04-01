@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../utils/supabase/client';
 
+// --- INTERFEJSI ---
 interface LeaderboardEntry {
   idTable: number;
   username: string | null;
@@ -35,6 +36,7 @@ interface LeaderboardProps {
 }
 
 export default function Leaderboard({ currentTableId, onOpenChange }: LeaderboardProps) {
+  // --- STATE ---
   const [data, setData] = useState<LeaderboardEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeView, setActiveView] = useState<'profile' | 'messages'>('profile');
@@ -55,6 +57,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const STORAGE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
 
+  // --- LOGIKA ---
   useEffect(() => { setMounted(true); }, []);
   useEffect(() => { if (onOpenChange) onOpenChange(isOpen); }, [isOpen, onOpenChange]);
 
@@ -66,8 +69,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const fetchMessages = async () => {
     if (!currentTableId) return;
-    const myTableNum = Number(currentTableId);
-    
     const { data: msgs, error } = await supabase
       .from('Orders')
       .select(`
@@ -75,76 +76,96 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         specialRequests, 
         orderTime, 
         status,
-        senderTable:Table!idTable (
-          idTable,
-          username
-        ),
+        senderTable:Table!idTable (idTable, username),
         orderItems:Item!idOrder (
           quantity,
-          product:Product!idProduct (
-            productName
-          )
+          product:Product!idProduct (productName)
         )
       `)
       .gt('status', 1000)
       .order('orderTime', { ascending: false });
 
-    if (error) return;
-
-    if (msgs) {
-      const filtered = (msgs as any[]).filter(m => (m.status % 100) === myTableNum);
+    if (!error && msgs) {
+      const filtered = (msgs as any[]).filter(m => (m.status % 100) === Number(currentTableId));
       setMessages(filtered);
+    }
+  };
+
+  const fetchLeaderboard = async () => {
+    // 1. Povuci Orders i stavke sa cenama iz Product tabele
+    const { data: orders, error: ordersError } = await supabase
+      .from('Orders')
+      .select(`
+        idTable,
+        Item (
+          quantity,
+          Product (price)
+        )
+      `);
+
+    if (ordersError) return;
+
+    // 2. Povuci profile stolova
+    const { data: tableDetails } = await supabase
+      .from('Table')
+      .select('idTable, username, description, party_photo');
+
+    // 3. Izračunaj sume
+    const spendingMap = (orders || []).reduce((acc: any, order: any) => {
+      const orderTotal = order.Item?.reduce((sum: number, item: any) => {
+        return sum + (Number(item.Product?.price || 0) * Number(item.quantity || 0));
+      }, 0) || 0;
+      acc[order.idTable] = (acc[order.idTable] || 0) + orderTotal;
+      return acc;
+    }, {});
+
+    // 4. Formiraj finalni niz
+    const finalData: LeaderboardEntry[] = (tableDetails || []).map(table => ({
+      idTable: table.idTable,
+      username: table.username,
+      description: table.description,
+      party_photo: table.party_photo,
+      total_spent: spendingMap[table.idTable] || 0
+    }))
+    .sort((a, b) => b.total_spent - a.total_spent)
+    .map((entry, index) => ({ ...entry, rank: index + 1 }));
+
+    setData(finalData);
+
+    // Sync selektovanog profila ako je otvoren
+    if (selectedEntry) {
+      const updated = finalData.find(e => e.idTable === selectedEntry.idTable);
+      if (updated) setSelectedEntry(updated);
+    } else if (currentTableId) {
+      const me = finalData.find(e => String(e.idTable) === String(currentTableId));
+      if (me) setSelectedEntry(me);
     }
   };
 
   useEffect(() => {
     if (!currentTableId) return;
+    fetchLeaderboard();
     fetchMessages();
 
+    // Realtime pretplata na promene u bazi
     const channel = supabase
-      .channel('realtime-gifts')
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'Orders' 
-        }, 
-        (payload) => {
-          const newOrder = payload.new as any;
-          if (newOrder && newOrder.status > 1000 && (newOrder.status % 100) === Number(currentTableId)) {
-            setHasNewMessage(true);
-            fetchMessages();
-          }
+      .channel('leaderboard-v2')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'Item' }, () => fetchLeaderboard())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'Table' }, () => fetchLeaderboard())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'Orders' }, (payload) => {
+        const newOrder = payload.new as any;
+        if (newOrder.status > 1000 && (newOrder.status % 100) === Number(currentTableId)) {
+          setHasNewMessage(true);
+          fetchMessages();
         }
-      )
+        fetchLeaderboard();
+      })
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
   }, [currentTableId]);
 
-  const fetchLeaderboard = async () => {
-    const { data: leaderboardData, error } = await supabase
-      .from('table_spending_leaderboard')
-      .select('*')
-      .order('total_spent', { ascending: false });
-
-    if (!error && leaderboardData) {
-      const { data: rawTables } = await supabase.from('Table').select('idTable, description');
-      const typedData = (leaderboardData as LeaderboardEntry[]).map((entry, index) => {
-        const matchingTable = rawTables?.find(t => t.idTable === entry.idTable);
-        return { ...entry, rank: index + 1, description: matchingTable?.description || entry.description };
-      });
-      setData(typedData);
-      
-      if (!selectedEntry && currentTableId) {
-        const me = typedData.find(e => String(e.idTable) === String(currentTableId));
-        if (me) setSelectedEntry(me);
-      }
-    }
-  };
-
-  useEffect(() => { if (currentTableId) fetchLeaderboard(); }, [currentTableId]);
-
+  // --- HANDLERI ---
   const handleSendDrink = () => {
     if (!selectedEntry) return;
     localStorage.setItem('gifting_to', String(selectedEntry.idTable));
@@ -175,8 +196,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const stopCamera = () => {
     if (videoRef.current?.srcObject) {
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach(track => track.stop());
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
     }
     setShowCamera(false);
   };
@@ -199,18 +219,20 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const currentUserEntry = data.find(e => String(e.idTable) === String(currentTableId));
 
+  // --- MODALNI SADRŽAJ ---
   const ModalContent = (
     <div className={`fixed inset-0 z-[10000] ${isOpen ? 'flex' : 'hidden'} flex-col overflow-hidden`}>
       <div className="absolute inset-0 bg-black/95 backdrop-blur-md" onClick={() => { setIsOpen(false); stopCamera(); }} />
       
       <div className="relative flex-1 w-full max-w-5xl mx-auto bg-[#0a1219] flex flex-row overflow-hidden lg:my-10 lg:rounded-[3rem] border-t border-gray-800 lg:border">
         
+        {/* LEVA LISTA */}
         <div className="w-[85px] md:w-1/3 bg-[#111c26] border-r border-gray-800 flex flex-col h-full shrink-0">
           <div className="p-4 border-b border-gray-800 flex flex-col items-center">
-             <span className="font-black text-[9px] uppercase text-blue-500 tracking-widest mb-4 italic">Meni</span>
+             <span className="font-black text-[9px] uppercase text-blue-500 tracking-widest mb-4 italic text-center">Meni</span>
              <button 
-                onClick={() => { setActiveView('messages'); }}
-                className={`w-full py-4 rounded-2xl flex flex-col items-center gap-1 transition-all relative ${activeView === 'messages' ? "bg-pink-600 text-white shadow-lg shadow-pink-600/40" : "bg-white/5 text-gray-400"}`}
+                onClick={() => setActiveView('messages')}
+                className={`w-full py-4 rounded-2xl flex flex-col items-center gap-1 transition-all relative ${activeView === 'messages' ? "bg-pink-600 text-white" : "bg-white/5 text-gray-400"}`}
              >
                 <span className="text-xl">💝</span>
                 <span className="text-[7px] font-black uppercase tracking-tighter">Poruke</span>
@@ -223,18 +245,19 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
              </button>
           </div>
           <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
-            {data.map((entry, index) => (
+            {data.map((entry) => (
               <button key={entry.idTable} onClick={() => { setSelectedEntry(entry); setActiveView('profile'); stopCamera(); }}
                 className={`w-full p-5 flex flex-col items-center md:items-start border-l-4 transition-all ${selectedEntry?.idTable === entry.idTable && activeView === 'profile' ? "bg-blue-600/20 border-blue-600" : "border-transparent"}`}>
                 <span className={`font-black text-[10px] md:text-lg uppercase italic text-center md:text-left ${selectedEntry?.idTable === entry.idTable && activeView === 'profile' ? "text-blue-500" : "text-white"}`}>
                     {entry.username || `#${entry.idTable}`}
                 </span>
-                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter">#{index + 1} MESTO</span>
+                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter">#{entry.rank} MESTO</span>
               </button>
             ))}
           </div>
         </div>
 
+        {/* DESNI PANEL */}
         <div className="flex-1 relative flex flex-col h-full overflow-hidden">
           <div className="w-full flex justify-end p-4 shrink-0">
             <button onClick={() => { setIsOpen(false); stopCamera(); }} className="bg-white/5 px-5 py-2 rounded-full text-gray-400 text-[9px] font-black uppercase tracking-widest hover:text-white transition-colors">Zatvori</button>
@@ -252,7 +275,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                                         <span className="text-[8px] font-black text-pink-500 uppercase tracking-widest">Šalje vam:</span>
                                         <span className="text-white font-black text-xs uppercase italic">{m.senderTable?.username || `Sto #${m.senderTable?.idTable}`}</span>
                                     </div>
-                                    <span className="text-[10px] text-gray-500 font-bold bg-black/30 px-3 py-1 rounded-full italic">{new Date(m.orderTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}h</span>
+                                    <span className="text-[10px] text-gray-500 font-bold italic">{new Date(m.orderTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}h</span>
                                 </div>
                                 <div className="flex flex-wrap gap-2 mb-4">
                                   {m.orderItems?.map((item, idx) => (
@@ -277,7 +300,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                         <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
                         <div className="absolute bottom-10 inset-x-0 flex justify-center gap-8">
                             <button onClick={stopCamera} className="bg-white/10 text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase">NAZAD</button>
-                            <button onClick={captureAndUpload} className="w-20 h-20 bg-white rounded-full border-8 border-gray-500/20 shadow-2xl" />
+                            <button onClick={captureAndUpload} className="w-20 h-20 bg-white rounded-full border-8 border-gray-500/20" disabled={isUploading} />
                         </div>
                     </div>
                 ) : (
@@ -304,25 +327,11 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                                     <input 
                                         autoFocus className="bg-[#111c26] border-2 border-blue-600 text-white text-2xl font-black uppercase p-3 rounded-2xl text-center outline-none"
                                         value={newUsername} onChange={(e) => setNewUsername(e.target.value)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                handleUpdateProfile('username', newUsername);
-                                            }
-                                        }}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') handleUpdateProfile('username', newUsername); }}
                                     />
                                     <div className="flex gap-2">
-                                        <button 
-                                            onClick={() => setIsEditingUsername(false)}
-                                            className="px-4 py-2 bg-white/5 text-gray-400 text-[10px] font-black uppercase rounded-full"
-                                        >
-                                            Otkaži
-                                        </button>
-                                        <button 
-                                            onClick={() => handleUpdateProfile('username', newUsername)}
-                                            className="px-6 py-2 bg-blue-600 text-white text-[10px] font-black uppercase rounded-full shadow-lg shadow-blue-600/20"
-                                        >
-                                            Sačuvaj ✅
-                                        </button>
+                                        <button onClick={() => setIsEditingUsername(false)} className="px-4 py-2 bg-white/5 text-gray-400 text-[10px] font-black uppercase rounded-full">Otkaži</button>
+                                        <button onClick={() => handleUpdateProfile('username', newUsername)} className="px-6 py-2 bg-blue-600 text-white text-[10px] font-black uppercase rounded-full">Sačuvaj</button>
                                     </div>
                                   </div>
                                 ) : (
@@ -345,37 +354,18 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                                             className="w-full bg-[#111c26] border-2 border-blue-600 text-gray-300 text-sm md:text-base font-medium italic p-6 rounded-[2rem] text-center outline-none resize-none h-32"
                                             value={newDesc}
                                             onChange={(e) => setNewDesc(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' && e.ctrlKey) {
-                                                    handleUpdateProfile('description', newDesc);
-                                                }
-                                            }}
-                                            placeholder="Napiši nešto..."
                                         />
                                         <div className="flex gap-2">
-                                            <button 
-                                                onClick={() => setIsEditingDesc(false)}
-                                                className="px-4 py-2 bg-white/5 text-gray-400 text-[10px] font-black uppercase rounded-full"
-                                            >
-                                                Otkaži
-                                            </button>
-                                            <button 
-                                                onClick={() => handleUpdateProfile('description', newDesc)}
-                                                className="px-6 py-2 bg-blue-600 text-white text-[10px] font-black uppercase rounded-full shadow-lg shadow-blue-600/20"
-                                            >
-                                                Sačuvaj ✅
-                                            </button>
+                                            <button onClick={() => setIsEditingDesc(false)} className="px-4 py-2 bg-white/5 text-gray-400 text-[10px] font-black uppercase rounded-full">Otkaži</button>
+                                            <button onClick={() => handleUpdateProfile('description', newDesc)} className="px-6 py-2 bg-blue-600 text-white text-[10px] font-black uppercase rounded-full">Sačuvaj</button>
                                         </div>
                                     </>
                                 ) : (
                                     <div onClick={() => { if (String(selectedEntry.idTable) === String(currentTableId)) { setNewDesc(selectedEntry.description || ""); setIsEditingDesc(true); } }}
-                                        className={`relative w-full p-6 rounded-[2rem] border transition-all ${String(selectedEntry.idTable) === String(currentTableId) ? "bg-blue-600/5 border-blue-600/20 cursor-pointer hover:border-blue-600/40" : "bg-white/5 border-white/5"}`}>
+                                        className={`relative w-full p-6 rounded-[2rem] border transition-all ${String(selectedEntry.idTable) === String(currentTableId) ? "bg-blue-600/5 border-blue-600/20 cursor-pointer" : "bg-white/5 border-white/5"}`}>
                                         <p className={`text-sm md:text-base font-medium italic leading-relaxed ${selectedEntry.description ? "text-gray-300" : "text-gray-600"}`}>
                                         {selectedEntry.description || (String(selectedEntry.idTable) === String(currentTableId) ? "Dodaj svoj status..." : "Nema status.")}
                                         </p>
-                                        {String(selectedEntry.idTable) === String(currentTableId) && (
-                                          <span className="absolute top-2 right-4 text-[10px] opacity-20 italic">✏️</span>
-                                        )}
                                     </div>
                                 )}
                             </div>
@@ -383,13 +373,13 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                             {String(selectedEntry.idTable) !== String(currentTableId) ? (
                                 <button 
                                     onClick={handleSendDrink} 
-                                    className="w-full max-w-xs bg-blue-600 hover:bg-blue-500 text-white py-5 rounded-[1.5rem] font-black text-xs uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3"
+                                    className="w-full max-w-xs bg-blue-600 text-white py-5 rounded-[1.5rem] font-black text-xs uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3"
                                 >
                                     <span>🎁</span> POŠALJI PIĆE
                                 </button>
                             ) : (
                                 <div className="bg-[#111c26] border border-gray-800 p-8 rounded-[3rem] text-center w-full max-w-xs">
-                                    <p className="text-gray-500 text-[10px] uppercase font-black mb-2 tracking-widest leading-none">TRENUTNI SCORE</p>
+                                    <p className="text-gray-500 text-[10px] uppercase font-black mb-2 tracking-widest">TRENUTNI SCORE</p>
                                     <p className="text-white text-4xl font-black">{selectedEntry.total_spent?.toLocaleString()} <span className="text-blue-500 text-sm">RSD</span></p>
                                 </div>
                             )}
@@ -410,9 +400,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         {hasNewMessage && (
             <div className="absolute -top-1 -right-1 flex h-6 w-6 z-[100]">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75"></span>
-                <div className="relative inline-flex rounded-full h-6 w-6 bg-pink-600 border-2 border-[#0a1219] items-center justify-center text-[10px] shadow-lg shadow-pink-600/50">
-                    💬
-                </div>
+                <div className="relative inline-flex rounded-full h-6 w-6 bg-pink-600 border-2 border-[#0a1219] items-center justify-center text-[10px]">💬</div>
             </div>
         )}
         <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-black text-white text-sm overflow-hidden border-2 border-white/10 shadow-lg">
@@ -421,7 +409,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
           ) : <span>🏆</span>}
         </div>
         <div className="flex flex-col items-start leading-none">
-          <span className="text-[8px] font-black text-blue-500 uppercase tracking-widest mb-1 leading-none">RANKING</span>
+          <span className="text-[8px] font-black text-blue-500 uppercase tracking-widest mb-1">RANKING</span>
           <span className="text-white font-black text-[10px] uppercase italic tracking-tighter">{currentUserEntry?.username || `Sto #${currentTableId}`}</span>
         </div>
       </button>
