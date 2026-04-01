@@ -51,7 +51,10 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   const [newDesc, setNewDesc] = useState("");
   const [mounted, setMounted] = useState(false);
   
+  // --- NOVI CAMERA STATE ---
   const [showCamera, setShowCamera] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
+  const [isCameraLoading, setIsCameraLoading] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -92,7 +95,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   };
 
   const fetchLeaderboard = async () => {
-    // 1. Povuci Orders i stavke sa cenama iz Product tabele
     const { data: orders, error: ordersError } = await supabase
       .from('Orders')
       .select(`
@@ -105,12 +107,10 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
     if (ordersError) return;
 
-    // 2. Povuci profile stolova
     const { data: tableDetails } = await supabase
       .from('Table')
       .select('idTable, username, description, party_photo');
 
-    // 3. Izračunaj sume
     const spendingMap = (orders || []).reduce((acc: any, order: any) => {
       const orderTotal = order.Item?.reduce((sum: number, item: any) => {
         return sum + (Number(item.Product?.price || 0) * Number(item.quantity || 0));
@@ -119,7 +119,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
       return acc;
     }, {});
 
-    // 4. Formiraj finalni niz
     const finalData: LeaderboardEntry[] = (tableDetails || []).map(table => ({
       idTable: table.idTable,
       username: table.username,
@@ -132,7 +131,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
     setData(finalData);
 
-    // Sync selektovanog profila ako je otvoren
     if (selectedEntry) {
       const updated = finalData.find(e => e.idTable === selectedEntry.idTable);
       if (updated) setSelectedEntry(updated);
@@ -147,7 +145,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     fetchLeaderboard();
     fetchMessages();
 
-    // Realtime pretplata na promene u bazi
     const channel = supabase
       .channel('leaderboard-v2')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'Item' }, () => fetchLeaderboard())
@@ -165,7 +162,92 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     return () => { supabase.removeChannel(channel); };
   }, [currentTableId]);
 
-  // --- HANDLERI ---
+  // --- NOVI CAMERA HANDLERI ---
+  const stopCamera = () => {
+    if (videoRef.current?.srcObject) {
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
+    }
+    setShowCamera(false);
+    setIsCameraLoading(false);
+  };
+
+  const startCamera = async (mode: "user" | "environment" = facingMode) => {
+    setIsCameraLoading(true);
+    setShowCamera(true);
+    
+    if (videoRef.current?.srcObject) {
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { 
+          facingMode: mode,
+          width: { ideal: 1280 },
+          height: { ideal: 1280 }
+        }, 
+        audio: false 
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.onloadedmetadata = () => {
+          setIsCameraLoading(false);
+        };
+      }
+    } catch (err) { 
+      console.error(err);
+      setShowCamera(false);
+      setIsCameraLoading(false);
+    }
+  };
+
+  const toggleCamera = () => {
+    const newMode = facingMode === "user" ? "environment" : "user";
+    setFacingMode(newMode);
+    startCamera(newMode);
+  };
+
+  const captureAndUpload = async () => {
+    if (!videoRef.current || !canvasRef.current || !currentTableId) return;
+    setIsUploading(true);
+    
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    canvas.width = video.videoWidth; 
+    canvas.height = video.videoHeight;
+    
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    if (facingMode === "user") {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    
+    ctx.drawImage(video, 0, 0);
+    
+    canvas.toBlob(async (blob) => {
+      if (!blob) { setIsUploading(false); return; }
+      const fileName = `table${currentTableId}.png`;
+      
+      const { error: storageError } = await supabase.storage
+        .from('party-photos')
+        .upload(fileName, blob, { 
+          upsert: true, 
+          contentType: 'image/png',
+          cacheControl: '0' 
+        });
+
+      if (!storageError) {
+        await supabase.from('Table').update({ party_photo: fileName }).eq('idTable', currentTableId);
+        stopCamera();
+        fetchLeaderboard();
+      }
+      setIsUploading(false);
+    }, 'image/png', 0.8);
+  };
+
   const handleSendDrink = () => {
     if (!selectedEntry) return;
     localStorage.setItem('gifting_to', String(selectedEntry.idTable));
@@ -184,37 +266,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
       setIsEditingDesc(false);
       fetchLeaderboard(); 
     }
-  };
-
-  const startCamera = async () => {
-    setShowCamera(true);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-      if (videoRef.current) videoRef.current.srcObject = stream;
-    } catch (err) { setShowCamera(false); }
-  };
-
-  const stopCamera = () => {
-    if (videoRef.current?.srcObject) {
-      (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
-    }
-    setShowCamera(false);
-  };
-
-  const captureAndUpload = async () => {
-    if (!videoRef.current || !canvasRef.current || !currentTableId) return;
-    const canvas = canvasRef.current;
-    canvas.width = videoRef.current.videoWidth; 
-    canvas.height = videoRef.current.videoHeight;
-    canvas.getContext('2d')?.drawImage(videoRef.current, 0, 0);
-    canvas.toBlob(async (blob) => {
-      if (!blob) return;
-      setIsUploading(true);
-      const fileName = `table${currentTableId}.png`;
-      await supabase.storage.from('party-photos').upload(fileName, blob, { upsert: true, contentType: 'image/png' });
-      await supabase.from('Table').update({ party_photo: fileName }).eq('idTable', currentTableId);
-      stopCamera(); fetchLeaderboard(); setIsUploading(false);
-    }, 'image/png');
   };
 
   const currentUserEntry = data.find(e => String(e.idTable) === String(currentTableId));
@@ -296,11 +347,23 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                 </div>
             ) : (
                 showCamera ? (
-                    <div className="absolute inset-0 z-50 bg-black flex flex-col">
-                        <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
-                        <div className="absolute bottom-10 inset-x-0 flex justify-center gap-8">
-                            <button onClick={stopCamera} className="bg-white/10 text-white px-6 py-3 rounded-2xl text-[10px] font-black uppercase">NAZAD</button>
-                            <button onClick={captureAndUpload} className="w-20 h-20 bg-white rounded-full border-8 border-gray-500/20" disabled={isUploading} />
+                    <div className="absolute inset-0 z-50 bg-black flex flex-col animate-in fade-in duration-300">
+                        {isCameraLoading && (
+                          <div className="absolute inset-0 flex items-center justify-center z-10 bg-black">
+                            <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                          </div>
+                        )}
+                        <video ref={videoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`} />
+                        <div className="absolute bottom-12 inset-x-0 flex items-center justify-around px-10">
+                            <button onClick={stopCamera} className="w-12 h-12 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/20 active:scale-90">✕</button>
+                            <button 
+                                onClick={captureAndUpload} 
+                                disabled={isUploading || isCameraLoading}
+                                className={`w-20 h-20 bg-white rounded-full border-[6px] border-gray-500/30 shadow-2xl active:scale-90 transition-transform flex items-center justify-center ${isUploading ? 'opacity-50' : ''}`}
+                            >
+                                {isUploading && <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>}
+                            </button>
+                            <button onClick={toggleCamera} className="w-12 h-12 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/20 active:scale-90">🔄</button>
                         </div>
                     </div>
                 ) : (
@@ -315,7 +378,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                                 )}
                                 </div>
                                 {String(selectedEntry.idTable) === String(currentTableId) && (
-                                <button onClick={startCamera} className="absolute -bottom-2 -right-2 bg-blue-600 p-4 rounded-2xl shadow-xl border-4 border-[#0a1219]">
+                                <button onClick={() => startCamera()} className="absolute -bottom-2 -right-2 bg-blue-600 p-4 rounded-2xl shadow-xl border-4 border-[#0a1219] active:scale-90 transition-transform">
                                     <span className="text-white text-xl">📷</span>
                                 </button>
                                 )}
