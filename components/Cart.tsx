@@ -2,7 +2,7 @@
 import { useCart } from '../context/CartContext';
 import { supabase } from '../utils/supabase/client';
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 
 export default function Cart({ tableId }: { tableId: string | null }) {
   const { cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
@@ -86,32 +86,52 @@ export default function Cart({ tableId }: { tableId: string | null }) {
     }
   };
 
+  // Logika za detekciju kraja prevlačenja (Swipe)
+  const onDragEnd = (event: any, info: any) => {
+    // Ako korisnik povuče nadole više od 50px dok je otvoreno -> zatvori
+    if (isOpen && info.offset.y > 50) {
+      setIsOpen(false);
+    } 
+    // Ako korisnik povuče nagore više od 50px dok je zatvoreno -> otvori
+    else if (!isOpen && info.offset.y < -50) {
+      setIsOpen(true);
+    }
+  };
+
   return (
     <motion.div 
+      drag="y"
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={0.2}
+      onDragEnd={onDragEnd}
       initial={false}
       animate={{ 
-        height: isOpen ? '85vh' : cart.length > 0 ? '120px' : '60px' 
+        // Smanjena visina sa 85vh na 78vh da ne bi prekrivala header
+        height: isOpen ? '78vh' : cart.length > 0 ? '120px' : '65px' 
       }}
       transition={{ 
         type: "spring",
-        stiffness: 400,
+        stiffness: 350,
         damping: 30,
         mass: 0.8
       }}
-      className={`fixed bottom-0 left-0 right-0 border-t rounded-t-[2.5rem] z-[100] shadow-[0_-20px_60px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden ${giftingTo ? "bg-[#1a0a12] border-pink-900/50" : "bg-[#0a1219] border-gray-800"}`}
+      className={`fixed bottom-0 left-0 right-0 border-t rounded-t-[2.5rem] z-[100] shadow-[0_-20px_60px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden touch-none ${giftingTo ? "bg-[#1a0a12] border-pink-900/50" : "bg-[#0a1219] border-gray-800"}`}
     >
-      <div className="w-full py-4 flex flex-col items-center cursor-grab shrink-0" onClick={() => setIsOpen(!isOpen)}>
-        <div className={`w-12 h-1 rounded-full ${giftingTo ? "bg-pink-600" : "bg-gray-800"}`} />
+      {/* Handle za prevlačenje i klik */}
+      <div 
+        className="w-full py-4 flex flex-col items-center cursor-grab active:cursor-grabbing shrink-0" 
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        <div className={`w-12 h-1.5 rounded-full transition-colors ${giftingTo ? "bg-pink-600" : "bg-gray-700"}`} />
       </div>
 
       <AnimatePresence mode="wait">
         {!isOpen && cart.length > 0 && (
           <motion.div 
             key="latest-view"
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, y: 10 }}
             className="px-6 pb-6 h-full flex items-center"
           >
             <div className={`flex items-center justify-between w-full p-2 rounded-[1.5rem] border shadow-xl ${giftingTo ? "bg-pink-950/20 border-pink-500/30" : "bg-[#111c26] border-gray-800"}`}>
@@ -140,7 +160,6 @@ export default function Cart({ tableId }: { tableId: string | null }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
             className="flex-1 flex flex-col px-6 pb-10 overflow-hidden"
           >
             <div className="flex justify-between items-end mb-6">
@@ -179,7 +198,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
                         value={specialRequests}
                         onChange={(e) => setSpecialRequests(e.target.value)}
                         placeholder={giftingTo ? "Dodaj poruku uz poklon..." : "Napomena konobaru..."}
-                        className="w-full bg-[#0a1219] border border-gray-800 rounded-xl p-4 text-white text-xs mb-4 outline-none h-20 resize-none"
+                        className="w-full bg-[#0a1219] border border-gray-800 rounded-xl p-4 text-white text-xs mb-4 outline-none h-20 resize-none focus:border-blue-500/50 transition-colors"
                       />
                       
                       <div className="flex justify-between items-center mb-4 px-2">
@@ -187,7 +206,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
                         <span className="text-white font-black text-xl">{totalPrice} <span className="text-xs text-gray-500">RSD</span></span>
                       </div>
 
-                      <button onClick={handleCheckout} className={`w-full py-5 rounded-[1.2rem] font-black text-lg shadow-lg uppercase italic transition-all ${giftingTo ? "bg-pink-600 shadow-pink-600/30" : "bg-blue-600 shadow-blue-600/20"}`}>
+                      <button onClick={handleCheckout} className={`w-full py-5 rounded-[1.2rem] font-black text-lg shadow-lg uppercase italic transition-all active:scale-95 ${giftingTo ? "bg-pink-600 shadow-pink-600/30" : "bg-blue-600 shadow-blue-600/20"}`}>
                         {giftingTo ? "Pošalji Poklon 💝" : "Poruči 🚀"}
                       </button>
                     </motion.div>
