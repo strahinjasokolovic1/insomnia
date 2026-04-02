@@ -229,13 +229,13 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     
     canvas.toBlob(async (blob) => {
       if (!blob) { setIsUploading(false); return; }
-      const fileName = `table${currentTableId}.png`;
+      const fileName = `table${currentTableId}.webp`;
       
       const { error: storageError } = await supabase.storage
         .from('party-photos')
         .upload(fileName, blob, { 
           upsert: true, 
-          contentType: 'image/png',
+          contentType: 'image/webp',
           cacheControl: '0' 
         });
 
@@ -245,7 +245,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         fetchLeaderboard();
       }
       setIsUploading(false);
-    }, 'image/png', 0.8);
+    }, 'image/webp', 0.8);
   };
 
   const handleSendDrink = () => {
