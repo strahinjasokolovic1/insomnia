@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { supabase } from '../utils/supabase/client'; 
 import { CartProvider } from '../context/CartContext';
 import Menu from '../components/Menu';
-import Cart from '../components/Cart';
+import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 
 export default function Home() {
@@ -176,6 +176,17 @@ function RestaurantContent() {
             {/* DESNO: STO INFO & WAITER CALL BUTTON */}
             <div className="flex items-center gap-4">
               
+              <div className="flex flex-col items-end">
+                <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-0.5 self-center">
+                  Aktivni
+                </span>
+                <div className="bg-blue-600/10 border border-blue-500/30 px-4 py-1.5 rounded-xl">
+                  <span className="text-xs md:text-sm font-black uppercase italic tracking-tighter text-blue-500">
+                    Sto #{realTableId}
+                  </span>
+                </div>
+              </div>
+
               <button 
                 onClick={toggleWaiterCall}
                 className={`flex flex-col items-center justify-center w-14 h-14 rounded-full border transition-all duration-500 shadow-2xl active:scale-90 ${
@@ -189,15 +200,6 @@ function RestaurantContent() {
                   {isWaiterCalled ? "STIŽE..." : "POZOVI"}
                 </span>
               </button>
-
-              <div className="flex flex-col items-end">
-                <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-0.5">Aktivni</span>
-                <div className="bg-blue-600/10 border border-blue-500/30 px-4 py-1.5 rounded-xl">
-                  <span className="text-xs md:text-sm font-black uppercase italic tracking-tighter text-blue-500">
-                    Sto #{realTableId}
-                  </span>
-                </div>
-              </div>
 
             </div>
           </div>

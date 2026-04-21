@@ -113,7 +113,7 @@ export default function Menu({ products }: { products: any[] }) {
       : "border-gray-800/50";
 
   return (
-    <div className={`flex flex-col w-full bg-[#111c26]/30 rounded-[2.5rem] border shadow-2xl overflow-hidden mb-24 transition-all duration-500 ${containerBorderClass}`}>
+    <div className={`flex flex-col w-full bg-[#111c26]/30 rounded-[1.5rem] border shadow-2xl overflow-hidden mb-24 transition-all duration-500 ${containerBorderClass}`}>
       
       {giftingTo && (
         <div className="mx-4 mt-4 p-4 bg-gradient-to-r from-pink-600 to-rose-600 rounded-2xl flex justify-between items-center animate-in slide-in-from-top duration-500 shadow-lg">
@@ -137,8 +137,8 @@ export default function Menu({ products }: { products: any[] }) {
           </button>
         </div>
       )}
-
-      <div className="p-4 bg-[#111c26]/95 backdrop-blur-2xl border-b border-gray-800/30 z-20">
+      
+      <div /*Pretraga menija*/ className="px-3 py-3 bg-[#111c26]/95">
         <div className="flex items-center gap-2 w-full">
           <div className="flex-1 min-w-0">
             <input 
@@ -164,11 +164,11 @@ export default function Menu({ products }: { products: any[] }) {
         </div>
       </div>
 
-      <div className="px-3 py-4 bg-[#111c26]/80 backdrop-blur-xl border-b border-gray-800/50 overflow-x-auto no-scrollbar z-10">
+      <div /*Odabir kategorije*/ className="px-3 pb-3 bg-[#111c26]/95 border-b shadow-2xl border-gray-800/50 overflow-hidden no-scrollbar z-10">
         <div className="flex gap-2">
           <button
             onClick={() => setActiveTab("")}
-            className={`px-6 py-4 rounded-2xl text-[14px] font-black uppercase tracking-widest transition-all border-2 ${
+            className={`px-4 py-2 rounded-2xl text-[14px] font-black uppercase tracking-widest transition-all border-2 ${
               activeTab === "" 
                 ? (isGifting ? "bg-pink-600 border-pink-500 text-white shadow-lg" : isOnlyHottest ? "bg-red-600 border-red-500 text-white shadow-lg" : "bg-blue-600 border-blue-500 text-white shadow-lg") 
                 : "bg-[#0a1219] border-gray-700 text-gray-500"
@@ -180,7 +180,7 @@ export default function Menu({ products }: { products: any[] }) {
             <button
               key={cat}
               onClick={() => setActiveTab(cat)}
-              className={`px-6 py-4 rounded-2xl text-[14px] font-black uppercase tracking-widest transition-all border-2 whitespace-nowrap ${
+              className={`px-4 py-2 rounded-2xl text-[14px] font-black uppercase tracking-widest transition-all border-2 whitespace-nowrap ${
                 activeTab === cat 
                   ? (isGifting ? "bg-pink-600 border-pink-500 text-white" : isOnlyHottest ? "bg-red-600 border-red-500 text-white shadow-lg" : "bg-blue-600 border-blue-500 text-white") 
                   : "bg-[#0a1219] border-gray-700 text-gray-500"
@@ -194,10 +194,10 @@ export default function Menu({ products }: { products: any[] }) {
 
       <div className="min-h-[50vh] overflow-y-auto no-scrollbar p-4 md:p-8 bg-gradient-to-b from-transparent to-[#0a1219]/70">
         {Object.keys(groupedProducts).length > 0 ? (
-          <div className="space-y-12">
+          <div className="space-y-4">
             {Object.keys(groupedProducts).map((category) => (
               <div key={category} className="animate-in fade-in duration-700">
-                <div className="flex items-center gap-4 mb-6 px-1">
+                <div className="flex items-center gap-3 mb-3 px-1">
                   <h3 className={`text-[15px] font-black uppercase tracking-[0.25em] 
                     ${isGifting ? "text-pink-400" : isOnlyHottest ? "text-red-500" : "text-white"}`}>
                     {category}
