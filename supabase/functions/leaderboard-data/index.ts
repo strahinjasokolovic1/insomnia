@@ -30,7 +30,6 @@ type GiftMessageRow = {
 
 type LeaderboardRequest = {
   tableSessionToken?: string;
-  tableUuid?: string;
 };
 
 Deno.serve(async (request) => {
@@ -38,11 +37,10 @@ Deno.serve(async (request) => {
   if (optionsResponse) return optionsResponse;
 
   try {
-    const { tableUuid, tableSessionToken } = await readJson<LeaderboardRequest>(
-      request,
-    );
-    const session = await requireTableSession(tableUuid ?? "", tableSessionToken);
+    const { tableSessionToken } = await readJson<LeaderboardRequest>(request);
+    const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
+    const tableUuid = session.tableUuid!;
 
     const supabase = createAdminClient();
     const { data: currentTable, error: currentTableError } = await supabase

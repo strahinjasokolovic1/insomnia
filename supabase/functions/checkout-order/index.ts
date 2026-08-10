@@ -15,7 +15,6 @@ type CheckoutRequest = {
   items?: CheckoutItem[];
   specialRequests?: string;
   tableSessionToken?: string;
-  tableUuid?: string;
 };
 
 Deno.serve(async (request) => {
@@ -27,11 +26,11 @@ Deno.serve(async (request) => {
       giftingTo,
       items,
       specialRequests,
-      tableUuid,
       tableSessionToken,
     } = await readJson<CheckoutRequest>(request);
-    const session = await requireTableSession(tableUuid ?? "", tableSessionToken);
+    const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
+    const tableUuid = session.tableUuid!;
 
     if (!items?.length) {
       return jsonResponse({ error: "Cart is empty." }, { status: 400 });

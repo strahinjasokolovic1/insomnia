@@ -3,7 +3,9 @@ import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../utils/supabase/client';
 
-const SESSION_TOKEN_KEY = 'table_session_token';
+import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
+
+const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 // --- INTERFEJSI ---
 interface LeaderboardEntry {
@@ -74,23 +76,21 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const fetchMessages = async () => {
     if (!currentTableId) return;
-    const tableUuid = sessionStorage.getItem('active_table_uuid');
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableUuid || !tableSessionToken) return;
+    if (!tableSessionToken) return;
 
     const { data, error } = await supabase.functions.invoke('leaderboard-data', {
-      body: { tableUuid, tableSessionToken },
+      body: { tableSessionToken },
     });
     if (!error && data?.messages) setMessages(data.messages);
   };
 
   const fetchLeaderboard = async () => {
-    const tableUuid = sessionStorage.getItem('active_table_uuid');
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableUuid || !tableSessionToken) return;
+    if (!tableSessionToken) return;
 
     const { data, error } = await supabase.functions.invoke('leaderboard-data', {
-      body: { tableUuid, tableSessionToken },
+      body: { tableSessionToken },
     });
     if (error || !data) return;
 
@@ -163,7 +163,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         };
       }
     } catch (err) { 
-      console.error(err);
       setShowCamera(false);
       setIsCameraLoading(false);
     }
@@ -200,12 +199,11 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
       const reader = new FileReader();
       reader.onloadend = async () => {
         const imageBase64 = reader.result as string;
-        const tableUuid = sessionStorage.getItem('active_table_uuid');
         const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-        if (!tableUuid || !tableSessionToken) { setIsUploading(false); return; }
+        if (!tableSessionToken) { setIsUploading(false); return; }
 
         const { error } = await supabase.functions.invoke('upload-party-photo', {
-          body: { tableUuid, tableSessionToken, imageBase64 },
+          body: { tableSessionToken, imageBase64 },
         });
 
         if (!error) {
@@ -220,8 +218,8 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const handleSendDrink = () => {
     if (!selectedEntry) return;
-    localStorage.setItem('gifting_to', String(selectedEntry.idTable));
-    localStorage.setItem('gifting_name', selectedEntry.username || `Sto #${selectedEntry.idTable}`);
+    localStorage.setItem(STORAGE_GIFTING_TO, String(selectedEntry.idTable));
+    localStorage.setItem(STORAGE_GIFTING_NAME, selectedEntry.username || `Sto #${selectedEntry.idTable}`);
     window.dispatchEvent(new Event('storage'));
     setIsOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -229,12 +227,11 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const handleUpdateProfile = async (field: 'username' | 'description', value: string) => {
     if (!currentTableId) return;
-    const tableUuid = sessionStorage.getItem('active_table_uuid');
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableUuid || !tableSessionToken) return;
+    if (!tableSessionToken) return;
 
     const { error } = await supabase.functions.invoke('update-profile', {
-      body: { tableUuid, tableSessionToken, [field]: value },
+      body: { tableSessionToken, [field]: value },
     });
     if (!error) { 
       setIsEditingUsername(false); 

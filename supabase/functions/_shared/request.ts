@@ -7,31 +7,31 @@ export async function readJson<T>(request: Request): Promise<T> {
 }
 
 export async function requireTableSession(
-  tableUuid: string,
   sessionToken: string | undefined,
 ) {
-  if (!tableUuid || !sessionToken) {
+  if (!sessionToken) {
     return {
       error: jsonResponse(
-        { error: "Missing tableUuid or tableSessionToken." },
+        { error: "Missing tableSessionToken." },
         { status: 401 },
       ),
       payload: null,
+      tableUuid: null,
     };
   }
 
   const verification = await verifyTableSessionToken(
     sessionToken,
-    tableUuid,
     getTableSessionSecret(),
   );
 
-  if (!verification.valid) {
+  if (!verification.valid || !verification.payload) {
     return {
       error: jsonResponse({ error: verification.reason }, { status: 401 }),
       payload: null,
+      tableUuid: null,
     };
   }
 
-  return { error: null, payload: verification.payload };
+  return { error: null, payload: verification.payload, tableUuid: verification.payload.tableUuid };
 }

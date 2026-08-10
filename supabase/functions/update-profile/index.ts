@@ -8,7 +8,6 @@ import { createAdminClient } from "../_shared/supabase.ts";
 type UpdateProfileRequest = {
   description?: string;
   tableSessionToken?: string;
-  tableUuid?: string;
   username?: string;
 };
 
@@ -19,12 +18,12 @@ Deno.serve(async (request) => {
   try {
     const {
       description,
-      tableUuid,
       tableSessionToken,
       username,
     } = await readJson<UpdateProfileRequest>(request);
-    const session = await requireTableSession(tableUuid ?? "", tableSessionToken);
+    const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
+    const tableUuid = session.tableUuid!;
 
     const updates: Record<string, string> = {};
 

@@ -7,7 +7,9 @@ import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 
-const SESSION_TOKEN_KEY = 'table_session_token';
+import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
+
+const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 export default function Home() {
   return (
@@ -35,7 +37,7 @@ function RestaurantContent() {
   };
 
   const toggleWaiterCall = async () => {
-    const currentUuid = sessionStorage.getItem('active_table_uuid');
+    const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (!currentUuid || !tableSessionToken) return;
 
@@ -43,7 +45,7 @@ function RestaurantContent() {
     setIsWaiterCalled(!prevStatus);
 
     const { data, error } = await supabase.functions.invoke('toggle-waiter', {
-      body: { tableUuid: currentUuid, tableSessionToken },
+      body: { tableSessionToken },
     });
 
     if (error || !data) {
@@ -53,19 +55,15 @@ function RestaurantContent() {
 
   useEffect(() => {
     const urlUuid = searchParams.get('table');
-    const storedUuid = sessionStorage.getItem('active_table_uuid');
+    const storedUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
 
     const initSession = async () => {
-      // 1. LOGIKA ZA PROMENU STOLA
-      // Ako imamo URL parametar i on se razlikuje od onoga što je u memoriji
       if (urlUuid && storedUuid && urlUuid !== storedUuid) {
-        console.log("Detektovan novi sto. Resetujem sesiju...");
         sessionStorage.removeItem(SESSION_TOKEN_KEY);
         setIsAuthenticated(false);
         setRealTableId(null);
       }
 
-      // Definisanje koji UUID zapravo koristimo
       const currentUuid = urlUuid || storedUuid;
 
       if (!currentUuid) { 
@@ -73,13 +71,11 @@ function RestaurantContent() {
         return; 
       }
 
-      // Ako je došao preko novog linka, ažuriraj memoriju i očisti URL
       if (urlUuid) {
-        sessionStorage.setItem('active_table_uuid', urlUuid);
+        sessionStorage.setItem(STORAGE_TABLE_UUID, urlUuid);
         window.history.replaceState({}, '', window.location.pathname);
       }
 
-      // Provera konteksta stola i tokena sesije
       const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       const { data: contextData, error: contextError } = await supabase.functions.invoke('table-context', {
         body: { tableUuid: currentUuid },
@@ -128,13 +124,15 @@ function RestaurantContent() {
   }, [realTableId]);
 
   const handleLogin = async () => {
-    const currentUuid = sessionStorage.getItem('active_table_uuid');
+    const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
     if (!pin || isVerifying || !currentUuid) return;
     setIsVerifying(true);
 
     const { data, error } = await supabase.functions.invoke('table-login', {
       body: { tableUuid: currentUuid, pin },
     });
+
+    setPin(""); // Clear PIN from state immediately — never retain it
 
     if (!error && data?.tableSessionToken) {
       sessionStorage.setItem(SESSION_TOKEN_KEY, data.tableSessionToken);
@@ -150,7 +148,7 @@ function RestaurantContent() {
 
   if (!hasCheckedSession) return <div className="h-screen bg-[#0a1219] flex items-center justify-center text-white font-black italic uppercase tracking-widest animate-pulse">Insomnia...</div>;
 
-  const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem('active_table_uuid') : null;
+  const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem(STORAGE_TABLE_UUID) : null;
   if (!currentUuid && !searchParams.get('table')) return <NoTableScreen />;
 
   if (!isAuthenticated) return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} />;

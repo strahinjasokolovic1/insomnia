@@ -8,7 +8,6 @@ import { createAdminClient } from "../_shared/supabase.ts";
 type UploadPartyPhotoRequest = {
   imageBase64?: string;
   tableSessionToken?: string;
-  tableUuid?: string;
 };
 
 function decodeDataUrl(imageBase64: string) {
@@ -38,11 +37,11 @@ Deno.serve(async (request) => {
   try {
     const {
       imageBase64,
-      tableUuid,
       tableSessionToken,
     } = await readJson<UploadPartyPhotoRequest>(request);
-    const session = await requireTableSession(tableUuid ?? "", tableSessionToken);
+    const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
+    const tableUuid = session.tableUuid!;
 
     if (!imageBase64) {
       return jsonResponse({ error: "Missing image payload." }, { status: 400 });

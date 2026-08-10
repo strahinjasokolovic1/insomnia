@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductCard from './ProductCard';
 import { supabase } from '../utils/supabase/client';
+import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 
 export default function Menu({ products }: { products: any[] }) {
   const [activeTab, setActiveTab] = useState<string>("");
@@ -15,8 +16,8 @@ export default function Menu({ products }: { products: any[] }) {
 
   useEffect(() => {
     const checkGifting = () => {
-      const id = localStorage.getItem('gifting_to');
-      const name = localStorage.getItem('gifting_name');
+      const id = localStorage.getItem(STORAGE_GIFTING_TO);
+      const name = localStorage.getItem(STORAGE_GIFTING_NAME);
       if (id && name) setGiftingTo({ id, name });
       else setGiftingTo(null);
     };
@@ -101,8 +102,8 @@ export default function Menu({ products }: { products: any[] }) {
           </div>
           <button 
             onClick={() => {
-              localStorage.removeItem('gifting_to');
-              localStorage.removeItem('gifting_name');
+              localStorage.removeItem(STORAGE_GIFTING_TO);
+              localStorage.removeItem(STORAGE_GIFTING_NAME);
               setGiftingTo(null);
               window.dispatchEvent(new Event('storage'));
             }}

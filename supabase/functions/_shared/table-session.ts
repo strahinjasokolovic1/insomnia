@@ -59,13 +59,12 @@ export async function createTableSessionToken(
 
 export async function verifyTableSessionToken(
   token: string,
-  tableUuid: string,
   secret: string,
 ) {
   const [payloadBase64, signatureBase64] = token.split(".");
 
   if (!payloadBase64 || !signatureBase64) {
-    return { valid: false, reason: "Malformed session token." };
+    return { valid: false, reason: "Malformed session token.", payload: null };
   }
 
   const key = await importSigningKey(secret);
@@ -78,18 +77,14 @@ export async function verifyTableSessionToken(
   );
 
   if (!verified) {
-    return { valid: false, reason: "Invalid session token signature." };
+    return { valid: false, reason: "Invalid session token signature.", payload: null };
   }
 
   const payloadJson = new TextDecoder().decode(base64UrlDecode(payloadBase64));
   const payload = JSON.parse(payloadJson) as TableSessionPayload;
 
-  if (payload.tableUuid !== tableUuid) {
-    return { valid: false, reason: "Session token does not match this table." };
-  }
-
   if (payload.exp <= Math.floor(Date.now() / 1000)) {
-    return { valid: false, reason: "Session token has expired." };
+    return { valid: false, reason: "Session token has expired.", payload: null };
   }
 
   return { valid: true, payload };

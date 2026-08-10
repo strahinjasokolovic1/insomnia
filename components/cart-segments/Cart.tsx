@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useDragControls, px } from 'framer-motion';
 import OrderHistory from './OrderHistory';
 
-const SESSION_TOKEN_KEY = 'table_session_token';
+import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../../utils/storageKeys';
+
+const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 export default function Cart({ tableId }: { tableId: string | null }) {
   const {cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
@@ -19,7 +21,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   const poslednjaStavka = cart.length > 0 ? cart[cart.length - 1] : null;
 
   useEffect(() => {
-    const checkGifting = () => setGiftingTo(localStorage.getItem('gifting_to'));
+    const checkGifting = () => setGiftingTo(localStorage.getItem(STORAGE_GIFTING_TO));
     checkGifting();
     window.addEventListener('storage', checkGifting);
     if (tableId) fetchOrderHistory();
@@ -33,12 +35,11 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   }, [isOpen]);
 
   const fetchOrderHistory = async () => {
-    const tableUuid = sessionStorage.getItem('active_table_uuid');
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableUuid || !tableSessionToken) return;
+    if (!tableSessionToken) return;
 
     const { data, error } = await supabase.functions.invoke('order-history', {
-      body: { tableUuid, tableSessionToken },
+      body: { tableSessionToken },
     });
     if (!error && data?.orders) setOrderHistory(data.orders);
   };
@@ -58,9 +59,8 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
 
-    const tableUuid = sessionStorage.getItem('active_table_uuid');
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableUuid || !tableSessionToken) return;
+    if (!tableSessionToken) return;
 
     const items = cart.map((item: any) => ({
       idProduct: item.idProduct,
@@ -69,7 +69,6 @@ export default function Cart({ tableId }: { tableId: string | null }) {
 
     const { data, error } = await supabase.functions.invoke('checkout-order', {
       body: {
-        tableUuid,
         tableSessionToken,
         items,
         specialRequests: specialRequests.trim() || undefined,
@@ -79,8 +78,8 @@ export default function Cart({ tableId }: { tableId: string | null }) {
 
     if (error || !data?.order) return alert("Greška pri slanju.");
 
-    localStorage.removeItem('gifting_to');
-    localStorage.removeItem('gifting_name');
+    localStorage.removeItem(STORAGE_GIFTING_TO);
+    localStorage.removeItem(STORAGE_GIFTING_NAME);
     window.dispatchEvent(new Event('storage'));
     clearCart();
     setSpecialRequests("");

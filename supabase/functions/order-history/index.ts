@@ -7,7 +7,6 @@ import { createAdminClient } from "../_shared/supabase.ts";
 
 type OrderHistoryRequest = {
   tableSessionToken?: string;
-  tableUuid?: string;
 };
 
 Deno.serve(async (request) => {
@@ -15,11 +14,10 @@ Deno.serve(async (request) => {
   if (optionsResponse) return optionsResponse;
 
   try {
-    const { tableUuid, tableSessionToken } = await readJson<OrderHistoryRequest>(
-      request,
-    );
-    const session = await requireTableSession(tableUuid ?? "", tableSessionToken);
+    const { tableSessionToken } = await readJson<OrderHistoryRequest>(request);
+    const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
+    const tableUuid = session.tableUuid!;
 
     const supabase = createAdminClient();
     const { data: table, error: tableError } = await supabase
