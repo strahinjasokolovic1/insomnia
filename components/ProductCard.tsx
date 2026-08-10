@@ -4,6 +4,7 @@ import { useCart } from '../context/CartContext';
 const STORAGE_BASE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/products/`;
 
 export default function ProductCard({ product }: { product: any }) {
+  const { cart, addToCart, removeFromCart } = useCart();
 
   // 2. Kreiraj finalni link. Ako u bazi nema slike, postavi fallback (rezervni link)
   const imageUrl = product.slika 
