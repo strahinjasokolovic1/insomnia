@@ -118,7 +118,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
       .on('postgres_changes', { event: '*', schema: 'public', table: 'Table' }, () => fetchLeaderboard())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'Orders' }, (payload) => {
         const newOrder = payload.new as any;
-        if (newOrder.status > 1000 && (newOrder.status % 100) === Number(currentTableId)) {
+        if (newOrder.status > 1000 && (newOrder.status % 1000) === Number(currentTableId)) {
           setHasNewMessage(true);
           fetchMessages();
         }

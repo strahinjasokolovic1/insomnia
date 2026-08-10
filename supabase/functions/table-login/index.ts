@@ -11,6 +11,9 @@ type TableLoginRequest = {
   tableUuid?: string;
 };
 
+const MAX_ATTEMPTS = 10;
+const WINDOW_SECONDS = 300; // 5 minutes
+
 Deno.serve(async (request) => {
   const optionsResponse = handleOptions(request);
   if (optionsResponse) return optionsResponse;
@@ -26,6 +29,24 @@ Deno.serve(async (request) => {
     }
 
     const supabase = createAdminClient();
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - WINDOW_SECONDS * 1000).toISOString();
+
+    // Check recent failed attempts
+    const { count } = await supabase
+      .from("login_attempts")
+      .select("*", { count: "exact", head: true })
+      .eq("table_uuid", tableUuid)
+      .eq("succeeded", false)
+      .gte("attempted_at", windowStart);
+
+    if ((count ?? 0) >= MAX_ATTEMPTS) {
+      return jsonResponse(
+        { error: "Too many failed attempts. Try again in 5 minutes." },
+        { status: 429 },
+      );
+    }
+
     const { data, error } = await supabase
       .from("Table")
       .select("idTable, pin, waiterCall")
@@ -36,7 +57,16 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
-    if (String(data.pin).trim() !== String(pin).trim()) {
+    const pinValid = String(data.pin).trim() === String(pin).trim();
+
+    // Record the attempt
+    await supabase.from("login_attempts").insert({
+      table_uuid: tableUuid,
+      succeeded: pinValid,
+      attempted_at: now.toISOString(),
+    });
+
+    if (!pinValid) {
       return jsonResponse({ error: "Invalid PIN." }, { status: 401 });
     }
 

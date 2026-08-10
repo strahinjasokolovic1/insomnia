@@ -18,7 +18,7 @@ function decodeDataUrl(imageBase64: string) {
     throw new Error("Invalid image payload.");
   }
 
-  const [, contentType, data] = match;
+  const [, , data] = match;
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
 
@@ -26,7 +26,9 @@ function decodeDataUrl(imageBase64: string) {
     bytes[index] = binary.charCodeAt(index);
   }
 
-  return { bytes, contentType };
+  // Always use image/webp regardless of what the client claims,
+  // to prevent stored XSS via attacker-controlled content-type.
+  return { bytes, contentType: "image/webp" };
 }
 
 Deno.serve(async (request) => {

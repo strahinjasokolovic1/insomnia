@@ -34,9 +34,9 @@ export default function OrderHistory({orders, handleRepeatOrder}: OrderHistoryPr
                     }</p>
                 </div>
                 
-                <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-tighter ${order.status >= 1000 ? "bg-pink-500/10 text-pink-400" : "bg-blue-500/10 text-blue-400"}`}>
+                <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-tighter ${order.status > 1000 ? "bg-pink-500/10 text-pink-400" : "bg-blue-500/10 text-blue-400"}`}>
                 {
-                    order.status >= 1000 ? "Poklon 💝" : "Standard"
+                    order.status > 1000 ? "Poklon 💝" : "Standard"
                 }</span>
             </div>
 
@@ -49,7 +49,7 @@ export default function OrderHistory({orders, handleRepeatOrder}: OrderHistoryPr
             }</div>
 
             {
-                order.status < 1000 && (
+                order.status <= 1000 && (
                 <button 
                     onClick={() => handleRepeatOrder(order.Item || [])} 
                     className="w-full py-2.5 bg-blue-600/10 hover:bg-blue-600 text-blue-500 hover:text-white border border-blue-600/30 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all"

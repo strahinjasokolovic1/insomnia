@@ -48,6 +48,26 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "No valid order items." }, { status: 400 });
     }
 
+    // Validate all submitted products exist in the catalog
+    const productIds = normalizedItems.map((item) => item.idProduct);
+    const { data: existingProducts, error: productError } = await supabase
+      .from("Product")
+      .select("idProduct")
+      .in("idProduct", productIds);
+
+    if (productError) {
+      return jsonResponse({ error: "Failed to validate products." }, { status: 500 });
+    }
+
+    const validProductIds = new Set((existingProducts ?? []).map((p: { idProduct: number }) => p.idProduct));
+    const invalidIds = productIds.filter((id) => !validProductIds.has(id));
+    if (invalidIds.length > 0) {
+      return jsonResponse(
+        { error: `Invalid product IDs: ${invalidIds.join(", ")}` },
+        { status: 400 },
+      );
+    }
+
     const supabase = createAdminClient();
     const { data: table, error: tableError } = await supabase
       .from("Table")
@@ -65,11 +85,28 @@ Deno.serve(async (request) => {
     if (giftingTo) {
       const giftingTable = Number(giftingTo);
 
-      if (!Number.isFinite(giftingTable)) {
+      if (!Number.isFinite(giftingTable) || giftingTable <= 0) {
         return jsonResponse({ error: "Invalid gifting target." }, { status: 400 });
       }
 
-      status = 1000 + giftingTable;
+      // Validate target table exists
+      const { data: targetTable, error: targetError } = await supabase
+        .from("Table")
+        .select("idTable")
+        .eq("idTable", giftingTable)
+        .single();
+
+      if (targetError || !targetTable) {
+        return jsonResponse({ error: "Gift target table not found." }, { status: 404 });
+      }
+
+      // Prevent self-gifting
+      if (targetTable.idTable === table.idTable) {
+        return jsonResponse({ error: "Cannot gift to your own table." }, { status: 400 });
+      }
+
+      // Encode: status = 1000 * senderTable + targetTable (avoids mod-100 collision)
+      status = 1000 * table.idTable + giftingTable;
       note = `POKLON ZA STO ${giftingTable}${note ? ` | Poruka: ${note}` : ""}`;
     }
 

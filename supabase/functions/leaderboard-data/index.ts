@@ -107,7 +107,7 @@ Deno.serve(async (request) => {
       .map((entry, index) => ({ ...entry, rank: index + 1 }));
 
     const filteredMessages = ((messages ?? []) as GiftMessageRow[]).filter((message) =>
-      Number(message.status % 100) === Number(currentTable.idTable)
+      message.status > 1000 && (message.status % 1000) === Number(currentTable.idTable)
     );
 
     return jsonResponse({
