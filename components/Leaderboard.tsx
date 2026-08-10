@@ -1,7 +1,11 @@
 "use client";
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../utils/supabase/client';
+
+import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
+
+const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 // --- INTERFEJSI ---
 interface LeaderboardEntry {
@@ -60,6 +64,8 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const STORAGE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
 
+  const photoTimestampRef = useRef(Date.now());
+
   // --- LOGIKA ---
   useEffect(() => { setMounted(true); }, []);
   useEffect(() => { if (onOpenChange) onOpenChange(isOpen); }, [isOpen, onOpenChange]);
@@ -70,80 +76,31 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     }
   }, [isOpen, activeView]);
 
-  const fetchMessages = async () => {
-    if (!currentTableId) return;
-    const { data: msgs, error } = await supabase
-      .from('Orders')
-      .select(`
-        idOrder, 
-        specialRequests, 
-        orderTime, 
-        status,
-        senderTable:Table!idTable (idTable, username),
-        orderItems:Item!idOrder (
-          quantity,
-          product:Product!idProduct (productName)
-        )
-      `)
-      .gt('status', 1000)
-      .order('orderTime', { ascending: false });
+  const fetchLeaderboard = useCallback(async () => {
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!tableSessionToken) return;
 
-    if (!error && msgs) {
-      const filtered = (msgs as any[]).filter(m => (m.status % 100) === Number(currentTableId));
-      setMessages(filtered);
-    }
-  };
+    const { data, error } = await supabase.functions.invoke('leaderboard-data', {
+      body: { tableSessionToken },
+    });
+    if (error || !data) return;
 
-  const fetchLeaderboard = async () => {
-    const { data: orders, error: ordersError } = await supabase
-      .from('Orders')
-      .select(`
-        idTable,
-        Item (
-          quantity,
-          Product (price)
-        )
-      `);
-
-    if (ordersError) return;
-
-    const { data: tableDetails } = await supabase
-      .from('Table')
-      .select('idTable, username, description, party_photo');
-
-    const spendingMap = (orders || []).reduce((acc: any, order: any) => {
-      const orderTotal = order.Item?.reduce((sum: number, item: any) => {
-        return sum + (Number(item.Product?.price || 0) * Number(item.quantity || 0));
-      }, 0) || 0;
-      acc[order.idTable] = (acc[order.idTable] || 0) + orderTotal;
-      return acc;
-    }, {});
-
-    const finalData: LeaderboardEntry[] = (tableDetails || []).map(table => ({
-      idTable: table.idTable,
-      username: table.username,
-      description: table.description,
-      party_photo: table.party_photo,
-      total_spent: spendingMap[table.idTable] || 0
-    }))
-    .sort((a, b) => b.total_spent - a.total_spent)
-    .map((entry, index) => ({ ...entry, rank: index + 1 }));
-
+    const finalData: LeaderboardEntry[] = data.leaderboard ?? [];
     setData(finalData);
+    setMessages(data.messages ?? []);
 
-    if (selectedEntry) {
-      const updated = finalData.find(e => e.idTable === selectedEntry.idTable);
-      if (updated) setSelectedEntry(updated);
-    } else if (currentTableId) {
-      const me = finalData.find(e => String(e.idTable) === String(currentTableId));
-      if (me) setSelectedEntry(me);
-    }
-  };
+    setSelectedEntry(prev => {
+      if (prev) {
+        const updated = finalData.find(e => e.idTable === prev.idTable);
+        return updated ?? prev;
+      }
+      return finalData.find(e => String(e.idTable) === String(currentTableId)) ?? null;
+    });
+  }, [currentTableId]);
 
   useEffect(() => {
     if (!currentTableId) return;
     fetchLeaderboard();
-    fetchMessages();
 
     const channel = supabase
       .channel('leaderboard-v2')
@@ -151,16 +108,20 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
       .on('postgres_changes', { event: '*', schema: 'public', table: 'Table' }, () => fetchLeaderboard())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'Orders' }, (payload) => {
         const newOrder = payload.new as any;
-        if (newOrder.status > 1000 && (newOrder.status % 100) === Number(currentTableId)) {
+        if (newOrder.status > 1000 && (newOrder.status % 1000) === Number(currentTableId)) {
           setHasNewMessage(true);
-          fetchMessages();
         }
         fetchLeaderboard();
       })
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [currentTableId]);
+  }, [currentTableId, fetchLeaderboard]);
+
+  // Stop camera stream on unmount
+  useEffect(() => {
+    return () => stopCamera();
+  }, []);
 
   // --- NOVI CAMERA HANDLERI ---
   const stopCamera = () => {
@@ -196,7 +157,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         };
       }
     } catch (err) { 
-      console.error(err);
       setShowCamera(false);
       setIsCameraLoading(false);
     }
@@ -229,38 +189,45 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     
     canvas.toBlob(async (blob) => {
       if (!blob) { setIsUploading(false); return; }
-      const fileName = `table${currentTableId}.webp`;
-      
-      const { error: storageError } = await supabase.storage
-        .from('party-photos')
-        .upload(fileName, blob, { 
-          upsert: true, 
-          contentType: 'image/webp',
-          cacheControl: '0' 
+
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const imageBase64 = reader.result as string;
+        const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+        if (!tableSessionToken) { setIsUploading(false); return; }
+
+        const { error } = await supabase.functions.invoke('upload-party-photo', {
+          body: { tableSessionToken, imageBase64 },
         });
 
-      if (!storageError) {
-        await supabase.from('Table').update({ party_photo: fileName }).eq('idTable', currentTableId);
-        stopCamera();
-        fetchLeaderboard();
-      }
-      setIsUploading(false);
+        if (!error) {
+          photoTimestampRef.current = Date.now();
+          stopCamera();
+          fetchLeaderboard();
+        }
+        setIsUploading(false);
+      };
+      reader.readAsDataURL(blob);
     }, 'image/webp', 0.8);
   };
 
   const handleSendDrink = () => {
     if (!selectedEntry) return;
-    localStorage.setItem('gifting_to', String(selectedEntry.idTable));
-    localStorage.setItem('gifting_name', selectedEntry.username || `Sto #${selectedEntry.idTable}`);
-    window.dispatchEvent(new Event('storage'));
+    localStorage.setItem(STORAGE_GIFTING_TO, String(selectedEntry.idTable));
+    localStorage.setItem(STORAGE_GIFTING_NAME, selectedEntry.username || `Sto #${selectedEntry.idTable}`);
+    window.dispatchEvent(new CustomEvent('gifting-changed'));
     setIsOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleUpdateProfile = async (field: 'username' | 'description', value: string) => {
     if (!currentTableId) return;
-    const updateData = field === 'username' ? { username: value } : { description: value };
-    const { error } = await supabase.from('Table').update(updateData).eq('idTable', Number(currentTableId));
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!tableSessionToken) return;
+
+    const { error } = await supabase.functions.invoke('update-profile', {
+      body: { tableSessionToken, [field]: value },
+    });
     if (!error) { 
       setIsEditingUsername(false); 
       setIsEditingDesc(false);
@@ -372,7 +339,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                              <div className="relative w-48 h-48 md:w-64 md:h-64 mb-8">
                                 <div className="w-full h-full rounded-[3rem] overflow-hidden border-2 border-gray-800 bg-[#111c26] shadow-2xl">
                                 {selectedEntry.party_photo ? (
-                                    <img key={selectedEntry.party_photo} src={`${STORAGE_URL}${selectedEntry.party_photo}?t=${Date.now()}`} className="w-full h-full object-cover" />
+                                    <img key={selectedEntry.party_photo} src={`${STORAGE_URL}${selectedEntry.party_photo}?t=${photoTimestampRef.current}`} className="w-full h-full object-cover" />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center text-5xl opacity-20">📸</div>
                                 )}
@@ -468,7 +435,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         )}
         <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-black text-white text-sm overflow-hidden border-2 border-white/10 shadow-lg">
           {currentUserEntry?.party_photo ? (
-            <img src={`${STORAGE_URL}${currentUserEntry.party_photo}?t=${Date.now()}`} className="w-full h-full object-cover" />
+            <img src={`${STORAGE_URL}${currentUserEntry.party_photo}?t=${photoTimestampRef.current}`} className="w-full h-full object-cover" />
           ) : <span>🏆</span>}
         </div>
         <div className="flex flex-col items-start leading-none">

@@ -7,6 +7,10 @@ import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 
+import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
+
+const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
+
 export default function Home() {
   return (
     <Suspense fallback={<div className="p-8 text-center bg-[#0a1219] h-screen text-white flex items-center justify-center font-black uppercase italic">Učitavanje...</div>}>
@@ -17,8 +21,10 @@ export default function Home() {
 
 function RestaurantContent() {
   const [products, setProducts] = useState<any[]>([]);
+  const [hottestStats, setHottestStats] = useState<any[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [realTableId, setRealTableId] = useState<string | null>(null);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
@@ -26,54 +32,41 @@ function RestaurantContent() {
   const searchParams = useSearchParams();
 
   const fetchProductsWithCategories = async () => {
-    const { data, error } = await supabase
-      .from('Product')
-      .select(`*, ProductCategory:idProductCategoryFK (categoryName)`);
-
-    if (!error && data) {
-      const formatted = data.map((p: any) => ({
-        ...p,
-        category: p.ProductCategory?.categoryName || "Ostalo"
-      }));
-      setProducts(formatted);
+    const { data, error } = await supabase.functions.invoke('get-catalog');
+    if (!error && data?.products) {
+      setProducts(data.products);
+      setHottestStats(data.hottestStats ?? []);
     }
   };
 
   const toggleWaiterCall = async () => {
-    if (!realTableId) return;
-    
-    // Ako je već pozvan (true), možda ne želimo da klijent sam isključi (zavisi od logike)
-    // Ali ovde radimo toggle kako si tražio
-    const nextStatus = !isWaiterCalled;
-    
-    setIsWaiterCalled(nextStatus);
+    const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!currentUuid || !tableSessionToken) return;
 
-    const { error } = await supabase
-      .from('Table')
-      .update({ waiterCall: nextStatus })
-      .eq('idTable', realTableId);
+    const prevStatus = isWaiterCalled;
+    setIsWaiterCalled(!prevStatus);
 
-    if (error) {
-      setIsWaiterCalled(!nextStatus);
+    const { data, error } = await supabase.functions.invoke('toggle-waiter', {
+      body: { tableSessionToken },
+    });
+
+    if (error || !data) {
+      setIsWaiterCalled(prevStatus);
     }
   };
 
   useEffect(() => {
     const urlUuid = searchParams.get('table');
-    const storedUuid = sessionStorage.getItem('active_table_uuid');
+    const storedUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
 
     const initSession = async () => {
-      // 1. LOGIKA ZA PROMENU STOLA
-      // Ako imamo URL parametar i on se razlikuje od onoga što je u memoriji
       if (urlUuid && storedUuid && urlUuid !== storedUuid) {
-        console.log("Detektovan novi sto. Resetujem sesiju...");
-        await supabase.auth.signOut(); // Izloguj ga sa starog stola
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
         setIsAuthenticated(false);
         setRealTableId(null);
-        // Ne radimo return ovde, pustićemo ga da nastavi dole sa novim urlUuid-om
       }
 
-      // Definisanje koji UUID zapravo koristimo
       const currentUuid = urlUuid || storedUuid;
 
       if (!currentUuid) { 
@@ -81,32 +74,25 @@ function RestaurantContent() {
         return; 
       }
 
-      // Ako je došao preko novog linka, ažuriraj memoriju i očisti URL
       if (urlUuid) {
-        sessionStorage.setItem('active_table_uuid', urlUuid);
+        sessionStorage.setItem(STORAGE_TABLE_UUID, urlUuid);
         window.history.replaceState({}, '', window.location.pathname);
       }
 
-      // Provera sesije i podataka o stolu
-      const { data: { session } } = await supabase.auth.getSession();
-      const { data: tableData } = await supabase
-        .from('Table')
-        .select('idTable, waiterCall')
-        .eq('uuid', currentUuid)
-        .single();
-      
-      if (tableData) {
-        setRealTableId(tableData.idTable.toString());
-        setIsWaiterCalled(tableData.waiterCall);
-        
-        // Puštamo ga unutra samo ako ima sesiju I ako nismo upravo radili switch stola
-        if (session && (!urlUuid || urlUuid === storedUuid)) { 
-          setIsAuthenticated(true); 
-          await fetchProductsWithCategories(); 
+      // Read token AFTER any potential removeItem above
+      const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      const { data: contextData, error: contextError } = await supabase.functions.invoke('table-context', {
+        body: { tableUuid: currentUuid },
+      });
+
+      if (!contextError && contextData?.table) {
+        setRealTableId(contextData.table.idTable.toString());
+        setIsWaiterCalled(contextData.table.waiterCall);
+
+        if (existingToken && (!urlUuid || urlUuid === storedUuid)) {
+          setIsAuthenticated(true);
+          await fetchProductsWithCategories();
         } else if (urlUuid && urlUuid !== storedUuid) {
-          // Ako je skenirao novi sto, čak i ako postoji stara sesija u auth-u, 
-          // signOut() iznad će se pobrinuti da session ovde bude null u sledećem renderu,
-          // ali za svaki slučaj forsiramo login ekran:
           setIsAuthenticated(false);
         }
       }
@@ -142,25 +128,38 @@ function RestaurantContent() {
   }, [realTableId]);
 
   const handleLogin = async () => {
-    const currentUuid = sessionStorage.getItem('active_table_uuid');
+    const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
     if (!pin || isVerifying || !currentUuid) return;
     setIsVerifying(true);
-    const { data: tableData } = await supabase.from('Table').select('pin, idTable').eq('uuid', currentUuid).single();
-    if (tableData && String(tableData.pin).trim() === String(pin).trim()) {
-      await supabase.auth.signInAnonymously();
-      setRealTableId(tableData.idTable.toString());
-      setIsAuthenticated(true);
-      await fetchProductsWithCategories();
-    } else { alert("Pogrešan PIN!"); }
-    setIsVerifying(false);
+    setPinError("");
+
+    const { data, error } = await supabase.functions.invoke('table-login', {
+      body: { tableUuid: currentUuid, pin },
+    });
+
+    setPin(""); // Clear PIN immediately — never retain it in state
+
+    try {
+      if (!error && data?.tableSessionToken && data?.table) {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, data.tableSessionToken);
+        setRealTableId(data.table.idTable.toString());
+        setIsWaiterCalled(data.table.waiterCall);
+        setIsAuthenticated(true);
+        await fetchProductsWithCategories();
+      } else {
+        setPinError("Pogrešan PIN!");
+      }
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   if (!hasCheckedSession) return <div className="h-screen bg-[#0a1219] flex items-center justify-center text-white font-black italic uppercase tracking-widest animate-pulse">Insomnia...</div>;
 
-  const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem('active_table_uuid') : null;
+  const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem(STORAGE_TABLE_UUID) : null;
   if (!currentUuid && !searchParams.get('table')) return <NoTableScreen />;
 
-  if (!isAuthenticated) return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} />;
+  if (!isAuthenticated) return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} pinError={pinError} />;
 
   return (
     <CartProvider> 
@@ -208,7 +207,7 @@ function RestaurantContent() {
         <main className="max-w-7xl mx-auto p-4 md:p-8">
           <div className="flex flex-col lg:flex-row gap-8 relative">
             <section className="flex-1 order-2 lg:order-1 relative z-0">
-              <Menu products={products} />
+              <Menu products={products} hottestStats={hottestStats} />
             </section>
 
             <aside className="w-full lg:w-96 order-1 lg:order-2 relative z-10">
@@ -235,7 +234,7 @@ function NoTableScreen() {
   ); 
 }
 
-function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying }: any) { 
+function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError }: any) { 
   return (
     <div className="h-screen bg-[#0a1219] flex items-center justify-center p-4 overflow-hidden">
        <div className="w-full max-w-sm bg-[#111c26] border border-gray-800 p-10 rounded-[3rem] shadow-2xl relative">
@@ -247,10 +246,18 @@ function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying }: any) {
             type="tel" 
             value={pin}
             onChange={(e) => setPin(e.target.value)}
-            className="w-full bg-[#0a1219] border-2 border-gray-800 rounded-3xl p-5 text-center text-3xl font-black text-white focus:border-blue-500 outline-none transition-all mb-8 shadow-inner"
+            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
+            className={`w-full bg-[#0a1219] border-2 rounded-3xl p-5 text-center text-3xl font-black text-white outline-none transition-all mb-3 shadow-inner ${pinError ? 'border-red-500 focus:border-red-500' : 'border-gray-800 focus:border-blue-500'}`}
             placeholder="0000"
             maxLength={4}
           />
+
+          {pinError && (
+            <p className="text-red-500 text-[11px] font-black uppercase tracking-widest text-center mb-5 animate-in fade-in">
+              {pinError}
+            </p>
+          )}
+          {!pinError && <div className="mb-5" />}
           
           <button 
             onClick={handleLogin}

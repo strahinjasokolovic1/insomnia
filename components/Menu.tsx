@@ -1,13 +1,12 @@
 "use client";
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductCard from './ProductCard';
-import { supabase } from '../utils/supabase/client';
+import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 
-export default function Menu({ products }: { products: any[] }) {
+export default function Menu({ products, hottestStats }: { products: any[], hottestStats: any[] }) {
   const [activeTab, setActiveTab] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [isHottestMode, setIsHottestMode] = useState(false);
-  const [hottestStats, setHottestStats] = useState<any[]>([]);
   const [giftingTo, setGiftingTo] = useState<any>(null);
 
   const isGifting = !!giftingTo;
@@ -15,49 +14,16 @@ export default function Menu({ products }: { products: any[] }) {
 
   useEffect(() => {
     const checkGifting = () => {
-      const id = localStorage.getItem('gifting_to');
-      const name = localStorage.getItem('gifting_name');
+      const id = localStorage.getItem(STORAGE_GIFTING_TO);
+      const name = localStorage.getItem(STORAGE_GIFTING_NAME);
       if (id && name) setGiftingTo({ id, name });
       else setGiftingTo(null);
     };
 
     checkGifting();
-    window.addEventListener('storage', checkGifting);
+    window.addEventListener('gifting-changed', checkGifting);
     
-    const fetchHottestData = async () => {
-      const now = new Date();
-      const currentDay = now.getDate();
-      const currentMonth = now.getMonth() + 1;
-      const currentYear = now.getFullYear();
-
-      let query = supabase.from('ProductHistory').select('idProduct, numOfOrders, month, year');
-
-      if (currentDay < 12) {
-        const prevMonth = currentMonth === 1 ? 12 : currentMonth - 1;
-        const prevYear = currentMonth === 1 ? currentYear - 1 : currentYear;
-        query = query.or(`and(month.eq.${currentMonth},year.eq.${currentYear}),and(month.eq.${prevMonth},year.eq.${prevYear})`);
-      } else {
-        query = query.eq('month', currentMonth).eq('year', currentYear);
-      }
-
-      const { data, error } = await query;
-      
-      if (!error && data) {
-        const combinedStats = data.reduce((acc: any[], curr: any) => {
-          const existing = acc.find(item => Number(item.idProduct) === Number(curr.idProduct));
-          if (existing) {
-            existing.numOfOrders += curr.numOfOrders;
-          } else {
-            acc.push({ idProduct: curr.idProduct, numOfOrders: curr.numOfOrders });
-          }
-          return acc;
-        }, []);
-        setHottestStats(combinedStats);
-      }
-    };
-    
-    fetchHottestData();
-    return () => window.removeEventListener('storage', checkGifting);
+    return () => window.removeEventListener('gifting-changed', checkGifting);
   }, []);
 
   const displayProducts = useMemo(() => {
@@ -126,10 +92,10 @@ export default function Menu({ products }: { products: any[] }) {
           </div>
           <button 
             onClick={() => {
-              localStorage.removeItem('gifting_to');
-              localStorage.removeItem('gifting_name');
+              localStorage.removeItem(STORAGE_GIFTING_TO);
+              localStorage.removeItem(STORAGE_GIFTING_NAME);
               setGiftingTo(null);
-              window.dispatchEvent(new Event('storage'));
+              window.dispatchEvent(new CustomEvent('gifting-changed'));
             }}
             className="bg-black/20 hover:bg-black/40 text-white px-3 py-2 rounded-xl text-[9px] font-black uppercase border border-white/10 transition-colors"
           >
