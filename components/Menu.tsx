@@ -25,34 +25,9 @@ export default function Menu({ products }: { products: any[] }) {
     window.addEventListener('storage', checkGifting);
     
     const fetchHottestData = async () => {
-      const now = new Date();
-      const currentDay = now.getDate();
-      const currentMonth = now.getMonth() + 1;
-      const currentYear = now.getFullYear();
-
-      let query = supabase.from('ProductHistory').select('idProduct, numOfOrders, month, year');
-
-      if (currentDay < 12) {
-        const prevMonth = currentMonth === 1 ? 12 : currentMonth - 1;
-        const prevYear = currentMonth === 1 ? currentYear - 1 : currentYear;
-        query = query.or(`and(month.eq.${currentMonth},year.eq.${currentYear}),and(month.eq.${prevMonth},year.eq.${prevYear})`);
-      } else {
-        query = query.eq('month', currentMonth).eq('year', currentYear);
-      }
-
-      const { data, error } = await query;
-      
-      if (!error && data) {
-        const combinedStats = data.reduce((acc: any[], curr: any) => {
-          const existing = acc.find(item => Number(item.idProduct) === Number(curr.idProduct));
-          if (existing) {
-            existing.numOfOrders += curr.numOfOrders;
-          } else {
-            acc.push({ idProduct: curr.idProduct, numOfOrders: curr.numOfOrders });
-          }
-          return acc;
-        }, []);
-        setHottestStats(combinedStats);
+      const { data, error } = await supabase.functions.invoke('get-catalog');
+      if (!error && data?.hottestStats) {
+        setHottestStats(data.hottestStats);
       }
     };
     

@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useDragControls, px } from 'framer-motion';
 import OrderHistory from './OrderHistory';
 
+const SESSION_TOKEN_KEY = 'table_session_token';
+
 export default function Cart({ tableId }: { tableId: string | null }) {
   const {cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
   const [orderHistory, setOrderHistory] = useState<any[]>([]);
@@ -31,12 +33,14 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   }, [isOpen]);
 
   const fetchOrderHistory = async () => {
-    const { data, error } = await supabase
-      .from('Orders')
-      .select(`*, Item (*, Product (*))`)
-      .eq('idTable', tableId)
-      .order('orderTime', { ascending: false });
-    if (!error && data) setOrderHistory(data);
+    const tableUuid = sessionStorage.getItem('active_table_uuid');
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!tableUuid || !tableSessionToken) return;
+
+    const { data, error } = await supabase.functions.invoke('order-history', {
+      body: { tableUuid, tableSessionToken },
+    });
+    if (!error && data?.orders) setOrderHistory(data.orders);
   };
 
   const handleRepeatOrder = (orderItems: any[]) => {
@@ -54,43 +58,34 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   const handleCheckout = async () => {
     if (cart.length === 0) return;
 
-    let finalStatus = 0;
-    let note = specialRequests.trim();
+    const tableUuid = sessionStorage.getItem('active_table_uuid');
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!tableUuid || !tableSessionToken) return;
 
-    if (giftingTo) {
-      const targetTable = Number(giftingTo);
-      finalStatus = 1000 + targetTable;
-      note = `🎁 POKLON ZA STO ${giftingTo}${note ? ' | Poruka: ' + note : ''}`;
-    }
-
-    const { data: order, error: orderErr } = await supabase
-      .from('Orders')
-      .insert([{ 
-        idTable: tableId, 
-        status: finalStatus, 
-        specialRequests: note 
-      }])
-      .select().single();
-
-    if (orderErr) return alert("Greška pri slanju.");
-
-    const itemsToInsert = cart.map((item: any) => ({
-      idOrder: order.idOrder,
+    const items = cart.map((item: any) => ({
       idProduct: item.idProduct,
-      quantity: item.quantity
+      quantity: item.quantity,
     }));
 
-    const { error: itemsErr } = await supabase.from('Item').insert(itemsToInsert);
+    const { data, error } = await supabase.functions.invoke('checkout-order', {
+      body: {
+        tableUuid,
+        tableSessionToken,
+        items,
+        specialRequests: specialRequests.trim() || undefined,
+        giftingTo: giftingTo || undefined,
+      },
+    });
 
-    if (!itemsErr) {
-      localStorage.removeItem('gifting_to');
-      localStorage.removeItem('gifting_name');
-      window.dispatchEvent(new Event('storage'));
-      clearCart();
-      setSpecialRequests("");
-      await fetchOrderHistory();
-      setActiveTab('history');
-    }
+    if (error || !data?.order) return alert("Greška pri slanju.");
+
+    localStorage.removeItem('gifting_to');
+    localStorage.removeItem('gifting_name');
+    window.dispatchEvent(new Event('storage'));
+    clearCart();
+    setSpecialRequests("");
+    await fetchOrderHistory();
+    setActiveTab('history');
   };
 
   // Logika za detekciju kraja prevlačenja (Swipe)

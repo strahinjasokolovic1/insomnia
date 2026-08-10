@@ -7,6 +7,8 @@ import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 
+const SESSION_TOKEN_KEY = 'table_session_token';
+
 export default function Home() {
   return (
     <Suspense fallback={<div className="p-8 text-center bg-[#0a1219] h-screen text-white flex items-center justify-center font-black uppercase italic">Učitavanje...</div>}>
@@ -26,35 +28,26 @@ function RestaurantContent() {
   const searchParams = useSearchParams();
 
   const fetchProductsWithCategories = async () => {
-    const { data, error } = await supabase
-      .from('Product')
-      .select(`*, ProductCategory:idProductCategoryFK (categoryName)`);
-
-    if (!error && data) {
-      const formatted = data.map((p: any) => ({
-        ...p,
-        category: p.ProductCategory?.categoryName || "Ostalo"
-      }));
-      setProducts(formatted);
+    const { data, error } = await supabase.functions.invoke('get-catalog');
+    if (!error && data?.products) {
+      setProducts(data.products);
     }
   };
 
   const toggleWaiterCall = async () => {
-    if (!realTableId) return;
-    
-    // Ako je već pozvan (true), možda ne želimo da klijent sam isključi (zavisi od logike)
-    // Ali ovde radimo toggle kako si tražio
-    const nextStatus = !isWaiterCalled;
-    
-    setIsWaiterCalled(nextStatus);
+    const currentUuid = sessionStorage.getItem('active_table_uuid');
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!currentUuid || !tableSessionToken) return;
 
-    const { error } = await supabase
-      .from('Table')
-      .update({ waiterCall: nextStatus })
-      .eq('idTable', realTableId);
+    const prevStatus = isWaiterCalled;
+    setIsWaiterCalled(!prevStatus);
 
-    if (error) {
-      setIsWaiterCalled(!nextStatus);
+    const { data, error } = await supabase.functions.invoke('toggle-waiter', {
+      body: { tableUuid: currentUuid, tableSessionToken },
+    });
+
+    if (error || !data) {
+      setIsWaiterCalled(prevStatus);
     }
   };
 
@@ -67,10 +60,9 @@ function RestaurantContent() {
       // Ako imamo URL parametar i on se razlikuje od onoga što je u memoriji
       if (urlUuid && storedUuid && urlUuid !== storedUuid) {
         console.log("Detektovan novi sto. Resetujem sesiju...");
-        await supabase.auth.signOut(); // Izloguj ga sa starog stola
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
         setIsAuthenticated(false);
         setRealTableId(null);
-        // Ne radimo return ovde, pustićemo ga da nastavi dole sa novim urlUuid-om
       }
 
       // Definisanje koji UUID zapravo koristimo
@@ -87,26 +79,20 @@ function RestaurantContent() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
-      // Provera sesije i podataka o stolu
-      const { data: { session } } = await supabase.auth.getSession();
-      const { data: tableData } = await supabase
-        .from('Table')
-        .select('idTable, waiterCall')
-        .eq('uuid', currentUuid)
-        .single();
-      
-      if (tableData) {
-        setRealTableId(tableData.idTable.toString());
-        setIsWaiterCalled(tableData.waiterCall);
-        
-        // Puštamo ga unutra samo ako ima sesiju I ako nismo upravo radili switch stola
-        if (session && (!urlUuid || urlUuid === storedUuid)) { 
-          setIsAuthenticated(true); 
-          await fetchProductsWithCategories(); 
+      // Provera konteksta stola i tokena sesije
+      const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      const { data: contextData, error: contextError } = await supabase.functions.invoke('table-context', {
+        body: { tableUuid: currentUuid },
+      });
+
+      if (!contextError && contextData?.table) {
+        setRealTableId(contextData.table.idTable.toString());
+        setIsWaiterCalled(contextData.table.waiterCall);
+
+        if (existingToken && (!urlUuid || urlUuid === storedUuid)) {
+          setIsAuthenticated(true);
+          await fetchProductsWithCategories();
         } else if (urlUuid && urlUuid !== storedUuid) {
-          // Ako je skenirao novi sto, čak i ako postoji stara sesija u auth-u, 
-          // signOut() iznad će se pobrinuti da session ovde bude null u sledećem renderu,
-          // ali za svaki slučaj forsiramo login ekran:
           setIsAuthenticated(false);
         }
       }
@@ -145,13 +131,20 @@ function RestaurantContent() {
     const currentUuid = sessionStorage.getItem('active_table_uuid');
     if (!pin || isVerifying || !currentUuid) return;
     setIsVerifying(true);
-    const { data: tableData } = await supabase.from('Table').select('pin, idTable').eq('uuid', currentUuid).single();
-    if (tableData && String(tableData.pin).trim() === String(pin).trim()) {
-      await supabase.auth.signInAnonymously();
-      setRealTableId(tableData.idTable.toString());
+
+    const { data, error } = await supabase.functions.invoke('table-login', {
+      body: { tableUuid: currentUuid, pin },
+    });
+
+    if (!error && data?.tableSessionToken) {
+      sessionStorage.setItem(SESSION_TOKEN_KEY, data.tableSessionToken);
+      setRealTableId(data.table.idTable.toString());
+      setIsWaiterCalled(data.table.waiterCall);
       setIsAuthenticated(true);
       await fetchProductsWithCategories();
-    } else { alert("Pogrešan PIN!"); }
+    } else {
+      alert("Pogrešan PIN!");
+    }
     setIsVerifying(false);
   };
 
