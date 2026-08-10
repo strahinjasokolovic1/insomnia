@@ -21,8 +21,10 @@ export default function Home() {
 
 function RestaurantContent() {
   const [products, setProducts] = useState<any[]>([]);
+  const [hottestStats, setHottestStats] = useState<any[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [realTableId, setRealTableId] = useState<string | null>(null);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
@@ -33,6 +35,7 @@ function RestaurantContent() {
     const { data, error } = await supabase.functions.invoke('get-catalog');
     if (!error && data?.products) {
       setProducts(data.products);
+      setHottestStats(data.hottestStats ?? []);
     }
   };
 
@@ -76,6 +79,7 @@ function RestaurantContent() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
+      // Read token AFTER any potential removeItem above
       const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       const { data: contextData, error: contextError } = await supabase.functions.invoke('table-context', {
         body: { tableUuid: currentUuid },
@@ -127,23 +131,27 @@ function RestaurantContent() {
     const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
     if (!pin || isVerifying || !currentUuid) return;
     setIsVerifying(true);
+    setPinError("");
 
     const { data, error } = await supabase.functions.invoke('table-login', {
       body: { tableUuid: currentUuid, pin },
     });
 
-    setPin(""); // Clear PIN from state immediately — never retain it
+    setPin(""); // Clear PIN immediately — never retain it in state
 
-    if (!error && data?.tableSessionToken) {
-      sessionStorage.setItem(SESSION_TOKEN_KEY, data.tableSessionToken);
-      setRealTableId(data.table.idTable.toString());
-      setIsWaiterCalled(data.table.waiterCall);
-      setIsAuthenticated(true);
-      await fetchProductsWithCategories();
-    } else {
-      alert("Pogrešan PIN!");
+    try {
+      if (!error && data?.tableSessionToken && data?.table) {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, data.tableSessionToken);
+        setRealTableId(data.table.idTable.toString());
+        setIsWaiterCalled(data.table.waiterCall);
+        setIsAuthenticated(true);
+        await fetchProductsWithCategories();
+      } else {
+        setPinError("Pogrešan PIN!");
+      }
+    } finally {
+      setIsVerifying(false);
     }
-    setIsVerifying(false);
   };
 
   if (!hasCheckedSession) return <div className="h-screen bg-[#0a1219] flex items-center justify-center text-white font-black italic uppercase tracking-widest animate-pulse">Insomnia...</div>;
@@ -151,7 +159,7 @@ function RestaurantContent() {
   const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem(STORAGE_TABLE_UUID) : null;
   if (!currentUuid && !searchParams.get('table')) return <NoTableScreen />;
 
-  if (!isAuthenticated) return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} />;
+  if (!isAuthenticated) return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} pinError={pinError} />;
 
   return (
     <CartProvider> 
@@ -199,7 +207,7 @@ function RestaurantContent() {
         <main className="max-w-7xl mx-auto p-4 md:p-8">
           <div className="flex flex-col lg:flex-row gap-8 relative">
             <section className="flex-1 order-2 lg:order-1 relative z-0">
-              <Menu products={products} />
+              <Menu products={products} hottestStats={hottestStats} />
             </section>
 
             <aside className="w-full lg:w-96 order-1 lg:order-2 relative z-10">
@@ -226,7 +234,7 @@ function NoTableScreen() {
   ); 
 }
 
-function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying }: any) { 
+function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError }: any) { 
   return (
     <div className="h-screen bg-[#0a1219] flex items-center justify-center p-4 overflow-hidden">
        <div className="w-full max-w-sm bg-[#111c26] border border-gray-800 p-10 rounded-[3rem] shadow-2xl relative">
@@ -238,10 +246,18 @@ function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying }: any) {
             type="tel" 
             value={pin}
             onChange={(e) => setPin(e.target.value)}
-            className="w-full bg-[#0a1219] border-2 border-gray-800 rounded-3xl p-5 text-center text-3xl font-black text-white focus:border-blue-500 outline-none transition-all mb-8 shadow-inner"
+            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
+            className={`w-full bg-[#0a1219] border-2 rounded-3xl p-5 text-center text-3xl font-black text-white outline-none transition-all mb-3 shadow-inner ${pinError ? 'border-red-500 focus:border-red-500' : 'border-gray-800 focus:border-blue-500'}`}
             placeholder="0000"
             maxLength={4}
           />
+
+          {pinError && (
+            <p className="text-red-500 text-[11px] font-black uppercase tracking-widest text-center mb-5 animate-in fade-in">
+              {pinError}
+            </p>
+          )}
+          {!pinError && <div className="mb-5" />}
           
           <button 
             onClick={handleLogin}

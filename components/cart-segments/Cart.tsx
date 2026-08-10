@@ -17,15 +17,16 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   const [specialRequests, setSpecialRequests] = useState("");
   const [giftingTo, setGiftingTo] = useState<string | null>(null);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const ukupnaCena = cart.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0);
   const poslednjaStavka = cart.length > 0 ? cart[cart.length - 1] : null;
 
   useEffect(() => {
     const checkGifting = () => setGiftingTo(localStorage.getItem(STORAGE_GIFTING_TO));
     checkGifting();
-    window.addEventListener('storage', checkGifting);
+    window.addEventListener('gifting-changed', checkGifting);
     if (tableId) fetchOrderHistory();
-    return () => window.removeEventListener('storage', checkGifting);
+    return () => window.removeEventListener('gifting-changed', checkGifting);
   }, [tableId]);
 
   useEffect(() => {
@@ -45,19 +46,22 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   };
 
   const handleRepeatOrder = (orderItems: any[]) => {
-    const itemsToRepeat = orderItems.map(i => ({
-      idProduct: i.idProduct,
-      productName: i.Product?.productName,
-      price: i.Product?.price,
-      quantity: i.quantity
-    }));
+    const itemsToRepeat = orderItems
+      .filter(i => i.Product != null)
+      .map(i => ({
+        idProduct: i.idProduct,
+        productName: i.Product.productName,
+        price: i.Product.price,
+        quantity: i.quantity
+      }));
     
     replaceCart(itemsToRepeat);
     setActiveTab('cart');
   };
 
   const handleCheckout = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isSubmitting) return;
+    setIsSubmitting(true);
 
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (!tableSessionToken) return;
@@ -76,15 +80,19 @@ export default function Cart({ tableId }: { tableId: string | null }) {
       },
     });
 
-    if (error || !data?.order) return alert("Greška pri slanju.");
+    if (error || !data?.order) {
+      setIsSubmitting(false);
+      return alert("Greška pri slanju.");
+    }
 
     localStorage.removeItem(STORAGE_GIFTING_TO);
     localStorage.removeItem(STORAGE_GIFTING_NAME);
-    window.dispatchEvent(new Event('storage'));
+    window.dispatchEvent(new CustomEvent('gifting-changed'));
     clearCart();
     setSpecialRequests("");
     await fetchOrderHistory();
     setActiveTab('history');
+    setIsSubmitting(false);
   };
 
   // Logika za detekciju kraja prevlačenja (Swipe)
@@ -100,20 +108,9 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   };
 
   const podesiVisinuKorpe = () => {
-    if(!isOpen)
-    {
-      return cart.length > 0 ? '98px' : '32px';
-    }
-
-    if((activeTab == 'cart' || activeTab == 'history') && activeTab.length == 0)
-    {
-      return '32vh';
-    }
-    else
-    {
-      return '60vh';
-    }
-  }
+    if (!isOpen) return cart.length > 0 ? '98px' : '32px';
+    return '60vh';
+  };
 
   return (
     <motion.div 
@@ -155,13 +152,13 @@ export default function Cart({ tableId }: { tableId: string | null }) {
           >
             <div className={`flex items-center justify-between w-full p-2 rounded-[1.5rem] border shadow-xl ${giftingTo ? "bg-pink-950/20 border-pink-500/30" : "bg-[#111c26] border-gray-800"}`}>
                <div className="flex items-center gap-3 ml-2">
-                  <button onClick={(e) => { e.stopPropagation(); deleteFromCart(poslednjaStavka.idProduct); }} className="w-6 h-6 bg-red-950/30 text-red-500 rounded-full flex items-center justify-center text-[10px]">✕</button>
+                  <button onClick={(e) => { e.stopPropagation(); deleteFromCart(poslednjaStavka?.idProduct); }} className="w-6 h-6 bg-red-950/30 text-red-500 rounded-full flex items-center justify-center text-[10px]">✕</button>
                   <div className="flex flex-col">
                     <span className={`text-[7px] font-black uppercase tracking-widest ${giftingTo ? "text-pink-400" : "text-blue-500"}`}>{giftingTo ? "Poklon za sto " + giftingTo : "Poslednje:"}</span>
                     <span className="text-white font-bold text-xs truncate w-24">{poslednjaStavka?.productName}</span>
                   </div>
                   <div className="flex items-center bg-black/40 rounded-xl border border-white/5 p-0.5 ml-1">
-                    <button onClick={(e) => { e.stopPropagation(); removeFromCart(poslednjaStavka.idProduct); }} className="w-7 h-7 flex items-center justify-center text-red-500 font-black text-lg">−</button>
+                    <button onClick={(e) => { e.stopPropagation(); removeFromCart(poslednjaStavka?.idProduct); }} className="w-7 h-7 flex items-center justify-center text-red-500 font-black text-lg">−</button>
                     <span className="text-white font-black text-[10px] min-w-[14px] text-center">{poslednjaStavka?.quantity}</span>
                     <button onClick={(e) => { e.stopPropagation(); addToCart(poslednjaStavka); }} className={`w-7 h-7 flex items-center justify-center ${giftingTo ? "text-pink-500" : "text-blue-500"} font-black text-lg`}>+</button>
                   </div>
@@ -252,8 +249,8 @@ export default function Cart({ tableId }: { tableId: string | null }) {
                       </div>
                       
                       {/* poruci dugme */}
-                      <button onClick={handleCheckout} className={`w-full py-5 rounded-[1.2rem] font-black text-lg shadow-lg uppercase italic transition-all active:scale-95 ${giftingTo ? "bg-pink-600 shadow-pink-600/30" : "bg-blue-600 shadow-blue-600/20"}`}>
-                        {giftingTo ? "Pošalji Poklon 💝" : "Poruči 🚀"}
+                      <button onClick={handleCheckout} disabled={isSubmitting} className={`w-full py-5 rounded-[1.2rem] font-black text-lg shadow-lg uppercase italic transition-all active:scale-95 disabled:opacity-50 ${giftingTo ? "bg-pink-600 shadow-pink-600/30" : "bg-blue-600 shadow-blue-600/20"}`}>
+                        {isSubmitting ? "Slanje..." : giftingTo ? "Pošalji Poklon 💝" : "Poruči 🚀"}
                       </button>
                     </motion.div>
                   </div>

@@ -1,14 +1,12 @@
 "use client";
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductCard from './ProductCard';
-import { supabase } from '../utils/supabase/client';
 import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 
-export default function Menu({ products }: { products: any[] }) {
+export default function Menu({ products, hottestStats }: { products: any[], hottestStats: any[] }) {
   const [activeTab, setActiveTab] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [isHottestMode, setIsHottestMode] = useState(false);
-  const [hottestStats, setHottestStats] = useState<any[]>([]);
   const [giftingTo, setGiftingTo] = useState<any>(null);
 
   const isGifting = !!giftingTo;
@@ -23,17 +21,9 @@ export default function Menu({ products }: { products: any[] }) {
     };
 
     checkGifting();
-    window.addEventListener('storage', checkGifting);
+    window.addEventListener('gifting-changed', checkGifting);
     
-    const fetchHottestData = async () => {
-      const { data, error } = await supabase.functions.invoke('get-catalog');
-      if (!error && data?.hottestStats) {
-        setHottestStats(data.hottestStats);
-      }
-    };
-    
-    fetchHottestData();
-    return () => window.removeEventListener('storage', checkGifting);
+    return () => window.removeEventListener('gifting-changed', checkGifting);
   }, []);
 
   const displayProducts = useMemo(() => {
@@ -105,7 +95,7 @@ export default function Menu({ products }: { products: any[] }) {
               localStorage.removeItem(STORAGE_GIFTING_TO);
               localStorage.removeItem(STORAGE_GIFTING_NAME);
               setGiftingTo(null);
-              window.dispatchEvent(new Event('storage'));
+              window.dispatchEvent(new CustomEvent('gifting-changed'));
             }}
             className="bg-black/20 hover:bg-black/40 text-white px-3 py-2 rounded-xl text-[9px] font-black uppercase border border-white/10 transition-colors"
           >
