@@ -1,13 +1,16 @@
 "use client";
+import type { OrderHistoryEntry, OrderHistoryItem } from '../../utils/types';
 
 interface OrderHistoryProps 
 {
-    orders: any[];
-    handleRepeatOrder: (orderItems: any[]) => void;
+    orders: OrderHistoryEntry[];
+    handleRepeatOrder: (orderItems: OrderHistoryItem[]) => void;
 }
 
 export default function OrderHistory({orders, handleRepeatOrder}: OrderHistoryProps) 
 {
+    const isGiftOrder = (order: OrderHistoryEntry) => order.orderKind === 'gift' || order.recipientTableId != null || order.status > 1000;
+
     if (orders.length === 0) 
     {
         return (
@@ -34,22 +37,22 @@ export default function OrderHistory({orders, handleRepeatOrder}: OrderHistoryPr
                     }</p>
                 </div>
                 
-                <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-tighter ${order.status > 1000 ? "bg-pink-500/10 text-pink-400" : "bg-blue-500/10 text-blue-400"}`}>
+                <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-tighter ${isGiftOrder(order) ? "bg-pink-500/10 text-pink-400" : "bg-blue-500/10 text-blue-400"}`}>
                 {
-                    order.status > 1000 ? "Poklon 💝" : "Standard"
+                    isGiftOrder(order) ? "Poklon 💝" : "Standard"
                 }</span>
             </div>
 
             <div className="space-y-1.5 mb-4">
             {
-                order.Item?.map((i: any) => (
+                order.Item?.map((i) => (
                 <div key={i.idItem} className="flex justify-between text-[11px] font-bold text-gray-400 italic">
                     <span>{i.quantity}x {i.Product?.productName}</span>
                 </div>))
             }</div>
 
             {
-                order.status <= 1000 && (
+                !isGiftOrder(order) && (
                 <button 
                     onClick={() => handleRepeatOrder(order.Item || [])} 
                     className="w-full py-2.5 bg-blue-600/10 hover:bg-blue-600 text-blue-500 hover:text-white border border-blue-600/30 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all"

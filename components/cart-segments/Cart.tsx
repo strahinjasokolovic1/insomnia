@@ -1,57 +1,63 @@
 "use client";
 import { useCart } from '../../context/CartContext';
 import { supabase } from '../../utils/supabase/client';
-import { useEffect, useState } from 'react';
-import { motion, AnimatePresence, useDragControls, px } from 'framer-motion';
+import { useCallback, useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import OrderHistory from './OrderHistory';
 
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../../utils/storageKeys';
+import type { CartItem, OrderHistoryEntry, OrderHistoryItem } from '../../utils/types';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 export default function Cart({ tableId }: { tableId: string | null }) {
   const {cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
-  const [orderHistory, setOrderHistory] = useState<any[]>([]);
+  const [orderHistory, setOrderHistory] = useState<OrderHistoryEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'cart' | 'history'>('cart');
   const [specialRequests, setSpecialRequests] = useState("");
   const [giftingTo, setGiftingTo] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const ukupnaCena = cart.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0);
+  const ukupnaCena = cart.reduce((sum: number, item) => sum + (item.price * item.quantity), 0);
   const poslednjaStavka = cart.length > 0 ? cart[cart.length - 1] : null;
 
-  useEffect(() => {
-    const checkGifting = () => setGiftingTo(localStorage.getItem(STORAGE_GIFTING_TO));
-    checkGifting();
-    window.addEventListener('gifting-changed', checkGifting);
-    if (tableId) fetchOrderHistory();
-    return () => window.removeEventListener('gifting-changed', checkGifting);
-  }, [tableId]);
-
-  useEffect(() => {
-    if(!isOpen) {
+  const setCartOpen = useCallback((nextOpen: boolean) => {
+    setIsOpen(nextOpen);
+    if (!nextOpen) {
       setActiveTab('cart');
     }
-  }, [isOpen]);
+  }, []);
 
-  const fetchOrderHistory = async () => {
+  const fetchOrderHistory = useCallback(async () => {
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (!tableSessionToken) return;
 
     const { data, error } = await supabase.functions.invoke('order-history', {
       body: { tableSessionToken },
     });
-    if (!error && data?.orders) setOrderHistory(data.orders);
-  };
+    if (!error && data?.orders) setOrderHistory(data.orders as OrderHistoryEntry[]);
+  }, []);
 
-  const handleRepeatOrder = (orderItems: any[]) => {
+  useEffect(() => {
+    const checkGifting = () => setGiftingTo(localStorage.getItem(STORAGE_GIFTING_TO));
+    checkGifting();
+    window.addEventListener('gifting-changed', checkGifting);
+    if (tableId) {
+      queueMicrotask(() => {
+        void fetchOrderHistory();
+      });
+    }
+    return () => window.removeEventListener('gifting-changed', checkGifting);
+  }, [fetchOrderHistory, tableId]);
+
+  const handleRepeatOrder = (orderItems: OrderHistoryItem[]) => {
     const itemsToRepeat = orderItems
       .filter(i => i.Product != null)
       .map(i => ({
         idProduct: i.idProduct,
-        productName: i.Product.productName,
-        price: i.Product.price,
+        productName: i.Product!.productName,
+        price: i.Product!.price,
         quantity: i.quantity
       }));
     
@@ -64,9 +70,12 @@ export default function Cart({ tableId }: { tableId: string | null }) {
     setIsSubmitting(true);
 
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableSessionToken) return;
+    if (!tableSessionToken) {
+      setIsSubmitting(false);
+      return;
+    }
 
-    const items = cart.map((item: any) => ({
+    const items = cart.map((item) => ({
       idProduct: item.idProduct,
       quantity: item.quantity,
     }));
@@ -96,14 +105,14 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   };
 
   // Logika za detekciju kraja prevlačenja (Swipe)
-  const onDragEnd = (event: any, info: any) => {
+  const onDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: { offset: { y: number } }) => {
     // Ako korisnik povuče nadole više od 50px dok je otvoreno -> zatvori
     if (isOpen && info.offset.y > 50) {
-      setIsOpen(false);
+      setCartOpen(false);
     } 
     // Ako korisnik povuče nagore više od 50px dok je zatvoreno -> otvori
     else if (!isOpen && info.offset.y < -50) {
-      setIsOpen(true);
+      setCartOpen(true);
     }
   };
 
@@ -136,7 +145,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
       {/* Handle za prevlačenje i klik */}
       <div 
         className="w-full py-3 flex flex-col items-center cursor-grab active:cursor-grabbing shrink-0" 
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => setCartOpen(!isOpen)}
       >
       <div className={`w-24 h-1.5 rounded-full transition-colors ${giftingTo ? "bg-pink-600" : "bg-gray-700"}`} />
       </div>
@@ -152,15 +161,15 @@ export default function Cart({ tableId }: { tableId: string | null }) {
           >
             <div className={`flex items-center justify-between w-full p-2 rounded-[1.5rem] border shadow-xl ${giftingTo ? "bg-pink-950/20 border-pink-500/30" : "bg-[#111c26] border-gray-800"}`}>
                <div className="flex items-center gap-3 ml-2">
-                  <button onClick={(e) => { e.stopPropagation(); deleteFromCart(poslednjaStavka?.idProduct); }} className="w-6 h-6 bg-red-950/30 text-red-500 rounded-full flex items-center justify-center text-[10px]">✕</button>
+                  <button onClick={(e) => { e.stopPropagation(); if (!poslednjaStavka) return; deleteFromCart(poslednjaStavka.idProduct); }} className="w-6 h-6 bg-red-950/30 text-red-500 rounded-full flex items-center justify-center text-[10px]">✕</button>
                   <div className="flex flex-col">
                     <span className={`text-[7px] font-black uppercase tracking-widest ${giftingTo ? "text-pink-400" : "text-blue-500"}`}>{giftingTo ? "Poklon za sto " + giftingTo : "Poslednje:"}</span>
                     <span className="text-white font-bold text-xs truncate w-24">{poslednjaStavka?.productName}</span>
                   </div>
                   <div className="flex items-center bg-black/40 rounded-xl border border-white/5 p-0.5 ml-1">
-                    <button onClick={(e) => { e.stopPropagation(); removeFromCart(poslednjaStavka?.idProduct); }} className="w-7 h-7 flex items-center justify-center text-red-500 font-black text-lg">−</button>
+                    <button onClick={(e) => { e.stopPropagation(); if (!poslednjaStavka) return; removeFromCart(poslednjaStavka.idProduct); }} className="w-7 h-7 flex items-center justify-center text-red-500 font-black text-lg">−</button>
                     <span className="text-white font-black text-[10px] min-w-[14px] text-center">{poslednjaStavka?.quantity}</span>
-                    <button onClick={(e) => { e.stopPropagation(); addToCart(poslednjaStavka); }} className={`w-7 h-7 flex items-center justify-center ${giftingTo ? "text-pink-500" : "text-blue-500"} font-black text-lg`}>+</button>
+                    <button onClick={(e) => { e.stopPropagation(); if (!poslednjaStavka) return; addToCart(poslednjaStavka); }} className={`w-7 h-7 flex items-center justify-center ${giftingTo ? "text-pink-500" : "text-blue-500"} font-black text-lg`}>+</button>
                   </div>
                </div>
                <div className={`${giftingTo ? "bg-pink-600" : "bg-blue-600"} text-white px-4 py-2.5 rounded-xl font-black text-xs`}>
@@ -216,7 +225,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
                 (
                   /* proizvodi koje korisnik zeli da naruci */
                   <div className="space-y-4">
-                    {[...cart].reverse().map((item: any) => (
+                    {[...cart].reverse().map((item: CartItem) => (
                       <motion.div layout key={item.idProduct} className="bg-[#111c26] p-4 rounded-[1.5rem] border border-gray-800 flex justify-between items-center">
                         <div className="flex items-center gap-4">
                           <button onClick={() => deleteFromCart(item.idProduct)} className="w-6 h-6 bg-red-950/30 text-red-500 rounded-full flex items-center justify-center text-[10px]">✕</button>

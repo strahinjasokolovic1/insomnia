@@ -2,12 +2,18 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductCard from './ProductCard';
 import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
+import type { HottestStat, Product } from '../utils/types';
 
-export default function Menu({ products, hottestStats }: { products: any[], hottestStats: any[] }) {
+type GiftTarget = {
+  id: string;
+  name: string;
+};
+
+export default function Menu({ products, hottestStats }: { products: Product[]; hottestStats: HottestStat[] }) {
   const [activeTab, setActiveTab] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [isHottestMode, setIsHottestMode] = useState(false);
-  const [giftingTo, setGiftingTo] = useState<any>(null);
+  const [giftingTo, setGiftingTo] = useState<GiftTarget | null>(null);
 
   const isGifting = !!giftingTo;
   const isOnlyHottest = isHottestMode && !isGifting;
@@ -37,7 +43,7 @@ export default function Menu({ products, hottestStats }: { products: any[], hott
     // 2. Pretraga (ako se kuca)
     if (searchTerm.trim()) {
       filtered = filtered.filter(p => 
-        (p.productName || p.name || "").toString().toLowerCase().includes(searchTerm.toLowerCase())
+        p.productName.toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
 
@@ -57,7 +63,7 @@ export default function Menu({ products, hottestStats }: { products: any[], hott
   }, [products, searchTerm, activeTab, isHottestMode, hottestStats]);
 
   const groupedProducts = useMemo(() => {
-    return displayProducts.reduce((acc: { [key: string]: any[] }, product) => {
+    return displayProducts.reduce((acc: Record<string, Product[]>, product) => {
       // Dinamički naziv sekcije
       let sectionName = product.category || "Ostalo";
       if (isHottestMode) {
@@ -174,7 +180,7 @@ export default function Menu({ products, hottestStats }: { products: any[], hott
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:gap-6">
-                  {groupedProducts[category].map((p: any) => (
+                  {groupedProducts[category].map((p) => (
                     <ProductCard key={p.idProduct} product={p} />
                   ))}
                 </div>

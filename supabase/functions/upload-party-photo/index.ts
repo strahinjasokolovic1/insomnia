@@ -10,6 +10,13 @@ type UploadPartyPhotoRequest = {
   tableSessionToken?: string;
 };
 
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
+function estimateBase64Size(base64: string) {
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - padding;
+}
+
 function decodeDataUrl(imageBase64: string) {
   const match = imageBase64.match(/^data:(.+);base64,(.+)$/);
 
@@ -17,7 +24,15 @@ function decodeDataUrl(imageBase64: string) {
     throw new Error("Invalid image payload.");
   }
 
-  const [, , data] = match;
+  const [, mimeType, data] = match;
+  if (!mimeType.startsWith("image/")) {
+    throw new Error("Unsupported file type.");
+  }
+
+  if (estimateBase64Size(data) > MAX_IMAGE_BYTES) {
+    throw new Error("Image exceeds the 2MB upload limit.");
+  }
+
   const binary = atob(data);
   const bytes = new Uint8Array(binary.length);
 

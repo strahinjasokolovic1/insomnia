@@ -1,17 +1,20 @@
 "use client";
+import Image from 'next/image';
+import { useState } from 'react';
 import { useCart } from '../context/CartContext';
+import type { Product } from '../utils/types';
 
 const STORAGE_BASE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/products/`;
+const FALLBACK_IMAGE_URL = "https://placehold.co/400x400/111c26/blue?text=INSOMNIA";
 
-export default function ProductCard({ product }: { product: any }) {
+export default function ProductCard({ product }: { product: Product }) {
   const { cart, addToCart, removeFromCart } = useCart();
+  const [imageSrc, setImageSrc] = useState(
+    product.slika ? `${STORAGE_BASE_URL}${product.slika}` : FALLBACK_IMAGE_URL,
+  );
 
   // 2. Kreiraj finalni link. Ako u bazi nema slike, postavi fallback (rezervni link)
-  const imageUrl = product.slika 
-    ? `${STORAGE_BASE_URL}${product.slika}` 
-    : "https://placehold.co/400x400/111c26/blue?text=INSOMNIA"; // Stavi neku default sliku u public folderu
-
-  const cartItem = cart.find((item: any) => String(item.idProduct) === String(product.idProduct));
+  const cartItem = cart.find((item) => String(item.idProduct) === String(product.idProduct));
   const quantity = cartItem ? cartItem.quantity : 0;
 
   return (
@@ -19,14 +22,13 @@ export default function ProductCard({ product }: { product: any }) {
       
       {/* 3. PRIKAZ SLIKE */}
       <div className="relative w-full h-40 mb-4 overflow-hidden rounded-2xl bg-[#0a1219]">
-        <img 
-          src={imageUrl} 
+        <Image
+          fill
+          src={imageSrc}
           alt={product.productName}
+          sizes="(max-width: 640px) 50vw, 25vw"
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-          onError={(e) => {
-            // Ako link ne radi, postavi placeholder
-            (e.target as HTMLImageElement).src = "https://placehold.co/400x400/111c26/blue?text=INSOMNIA";
-          }}
+          onError={() => setImageSrc(FALLBACK_IMAGE_URL)}
         />
       </div>
 

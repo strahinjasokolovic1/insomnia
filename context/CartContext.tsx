@@ -1,19 +1,22 @@
 "use client";
 import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import type { CartItem } from '../utils/types';
 
-type CartItem = {
-  idProduct: number;
-  productName: string;
-  price: number;
-  quantity: number;
+type CartContextValue = {
+  addToCart: (product: Omit<CartItem, 'quantity'> | CartItem) => void;
+  cart: CartItem[];
+  clearCart: () => void;
+  deleteFromCart: (idProduct: number) => void;
+  removeFromCart: (idProduct: number) => void;
+  replaceCart: (newItems: CartItem[]) => void;
 };
 
-const CartContext = createContext<any>(null);
+const CartContext = createContext<CartContextValue | null>(null);
 
 export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  const addToCart = useCallback((product: any) => {
+  const addToCart = useCallback((product: Omit<CartItem, 'quantity'> | CartItem) => {
     setCart((prevCart) => {
       const productId = Number(product.idProduct);
       const existingItem = prevCart.find(item => Number(item.idProduct) === productId);
@@ -44,7 +47,7 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
 
   const clearCart = useCallback(() => setCart([]), []);
 
-  const replaceCart = useCallback((newItems: any[]) => setCart(newItems), []);
+  const replaceCart = useCallback((newItems: CartItem[]) => setCart(newItems), []);
 
   const deleteFromCart = useCallback((idProduct: number) => {
     setCart(prev => prev.filter(item => item.idProduct !== idProduct));
@@ -61,4 +64,12 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-export const useCart = () => useContext(CartContext);
+export const useCart = () => {
+  const context = useContext(CartContext);
+
+  if (!context) {
+    throw new Error('useCart must be used within a CartProvider');
+  }
+
+  return context;
+};

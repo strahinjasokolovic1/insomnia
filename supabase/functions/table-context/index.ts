@@ -1,8 +1,10 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { readJson } from "../_shared/request.ts";
-import { createAdminClient } from "../_shared/supabase.ts";
+import { createAdminClient, getTableSessionSecret } from "../_shared/supabase.ts";
+import { verifyTableSessionToken } from "../_shared/table-session.ts";
 
 type TableContextRequest = {
+  tableSessionToken?: string;
   tableUuid?: string;
 };
 
@@ -11,7 +13,7 @@ Deno.serve(async (request) => {
   if (optionsResponse) return optionsResponse;
 
   try {
-    const { tableUuid } = await readJson<TableContextRequest>(request);
+    const { tableSessionToken, tableUuid } = await readJson<TableContextRequest>(request);
 
     if (!tableUuid) {
       return jsonResponse({ error: "Missing tableUuid." }, { status: 400 });
@@ -28,7 +30,21 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
+    let sessionValid = false;
+    if (tableSessionToken) {
+      const verification = await verifyTableSessionToken(
+        tableSessionToken,
+        getTableSessionSecret(),
+      );
+      sessionValid = Boolean(
+        verification.valid &&
+        verification.payload &&
+        verification.payload.tableUuid === tableUuid,
+      );
+    }
+
     return jsonResponse({
+      sessionValid,
       table: {
         idTable: data.idTable,
         waiterCall: Boolean(data.waiterCall),

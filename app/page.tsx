@@ -8,6 +8,7 @@ import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
+import type { HottestStat, Product } from '../utils/types';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
@@ -20,8 +21,8 @@ export default function Home() {
 }
 
 function RestaurantContent() {
-  const [products, setProducts] = useState<any[]>([]);
-  const [hottestStats, setHottestStats] = useState<any[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [hottestStats, setHottestStats] = useState<HottestStat[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
@@ -29,6 +30,7 @@ function RestaurantContent() {
   const [realTableId, setRealTableId] = useState<string | null>(null);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
   const [isWaiterCalled, setIsWaiterCalled] = useState(false);
+  const [isTogglingWaiter, setIsTogglingWaiter] = useState(false);
   const searchParams = useSearchParams();
 
   const fetchProductsWithCategories = async () => {
@@ -42,17 +44,24 @@ function RestaurantContent() {
   const toggleWaiterCall = async () => {
     const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!currentUuid || !tableSessionToken) return;
+    if (!currentUuid || !tableSessionToken || isTogglingWaiter) return;
 
     const prevStatus = isWaiterCalled;
+    setIsTogglingWaiter(true);
     setIsWaiterCalled(!prevStatus);
 
-    const { data, error } = await supabase.functions.invoke('toggle-waiter', {
-      body: { tableSessionToken },
-    });
+    try {
+      const { data, error } = await supabase.functions.invoke('toggle-waiter', {
+        body: { tableSessionToken },
+      });
 
-    if (error || !data) {
-      setIsWaiterCalled(prevStatus);
+      if (error || !data) {
+        setIsWaiterCalled(prevStatus);
+      } else if (typeof data.waiterCall === 'boolean') {
+        setIsWaiterCalled(data.waiterCall);
+      }
+    } finally {
+      setIsTogglingWaiter(false);
     }
   };
 
@@ -82,17 +91,18 @@ function RestaurantContent() {
       // Read token AFTER any potential removeItem above
       const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       const { data: contextData, error: contextError } = await supabase.functions.invoke('table-context', {
-        body: { tableUuid: currentUuid },
+        body: { tableSessionToken: existingToken, tableUuid: currentUuid },
       });
 
       if (!contextError && contextData?.table) {
         setRealTableId(contextData.table.idTable.toString());
         setIsWaiterCalled(contextData.table.waiterCall);
 
-        if (existingToken && (!urlUuid || urlUuid === storedUuid)) {
+        if (existingToken && contextData.sessionValid && (!urlUuid || urlUuid === storedUuid)) {
           setIsAuthenticated(true);
           await fetchProductsWithCategories();
-        } else if (urlUuid && urlUuid !== storedUuid) {
+        } else {
+          sessionStorage.removeItem(SESSION_TOKEN_KEY);
           setIsAuthenticated(false);
         }
       }
@@ -188,11 +198,12 @@ function RestaurantContent() {
 
               <button 
                 onClick={toggleWaiterCall}
+                disabled={isTogglingWaiter}
                 className={`flex flex-col items-center justify-center w-14 h-14 rounded-full border transition-all duration-500 shadow-2xl active:scale-90 ${
                   !isWaiterCalled 
                   ? "bg-green-500/20 border-green-500/50 shadow-[0_0_20px_rgba(34,197,94,0.3)] animate-pulse" 
                   : "bg-white/5 border-white/10 opacity-30 grayscale"
-                }`}
+                } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
               >
                 <span className={`text-xl transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`}>✋</span>
                 <span className="text-[6px] font-black uppercase tracking-tighter text-white mt-1 text-center leading-[0.8] px-1">
@@ -234,7 +245,16 @@ function NoTableScreen() {
   ); 
 }
 
-function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError }: any) { 
+type LoginScreenProps = {
+  handleLogin: () => void;
+  isVerifying: boolean;
+  pin: string;
+  pinError: string;
+  setPin: (value: string) => void;
+  tableId: string;
+};
+
+function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError }: LoginScreenProps) { 
   return (
     <div className="h-screen bg-[#0a1219] flex items-center justify-center p-4 overflow-hidden">
        <div className="w-full max-w-sm bg-[#111c26] border border-gray-800 p-10 rounded-[3rem] shadow-2xl relative">

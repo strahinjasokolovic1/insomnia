@@ -1,4 +1,4 @@
-const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") ?? "*";
+const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") ?? "http://localhost:3000";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": allowedOrigin,

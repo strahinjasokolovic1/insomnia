@@ -1,6 +1,8 @@
 "use client";
+import Image from 'next/image';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { supabase } from '../utils/supabase/client';
 
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
@@ -19,8 +21,10 @@ interface LeaderboardEntry {
 
 interface Message {
   idOrder: number;
+  orderKind?: string | null;
   specialRequests: string;
   orderTime: string;
+  recipientTableId?: number | null;
   status: number;
   senderTable: {
     idTable: number;
@@ -39,6 +43,8 @@ interface LeaderboardProps {
   onOpenChange?: (isOpen: boolean) => void;
 }
 
+type OrderInsertPayload = RealtimePostgresChangesPayload<{ orderKind?: string | null; recipientTableId?: number | null; status: number }>;
+
 export default function Leaderboard({ currentTableId, onOpenChange }: LeaderboardProps) {
   // --- STATE ---
   const [data, setData] = useState<LeaderboardEntry[]>([]);
@@ -54,6 +60,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   const [newUsername, setNewUsername] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [mounted, setMounted] = useState(false);
+  const [photoVersion, setPhotoVersion] = useState(0);
   
   // --- NOVI CAMERA STATE ---
   const [showCamera, setShowCamera] = useState(false);
@@ -64,17 +71,23 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   const STORAGE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
 
-  const photoTimestampRef = useRef(Date.now());
+  const stopCamera = useCallback(() => {
+    if (videoRef.current?.srcObject) {
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach((track) => track.stop());
+      videoRef.current.srcObject = null;
+    }
+    setShowCamera(false);
+    setIsCameraLoading(false);
+  }, []);
 
   // --- LOGIKA ---
-  useEffect(() => { setMounted(true); }, []);
-  useEffect(() => { if (onOpenChange) onOpenChange(isOpen); }, [isOpen, onOpenChange]);
-
   useEffect(() => {
-    if (isOpen && activeView === 'messages') {
-      setHasNewMessage(false);
-    }
-  }, [isOpen, activeView]);
+    queueMicrotask(() => {
+      setPhotoVersion(Date.now());
+      setMounted(true);
+    });
+  }, []);
+  useEffect(() => { if (onOpenChange) onOpenChange(isOpen); }, [isOpen, onOpenChange]);
 
   const fetchLeaderboard = useCallback(async () => {
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
@@ -100,15 +113,21 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   useEffect(() => {
     if (!currentTableId) return;
-    fetchLeaderboard();
+    queueMicrotask(() => {
+      void fetchLeaderboard();
+    });
 
     const channel = supabase
       .channel('leaderboard-v2')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'Item' }, () => fetchLeaderboard())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'Table' }, () => fetchLeaderboard())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'Orders' }, (payload) => {
-        const newOrder = payload.new as any;
-        if (newOrder.status > 1000 && (newOrder.status % 1000) === Number(currentTableId)) {
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'Orders' }, (payload: OrderInsertPayload) => {
+        const newOrder = payload.new;
+        const isNewGiftForTable = (
+          ('recipientTableId' in newOrder && newOrder.recipientTableId === Number(currentTableId)) ||
+          ('status' in newOrder && typeof newOrder.status === 'number' && newOrder.status > 1000 && (newOrder.status % 1000) === Number(currentTableId))
+        );
+        if (isNewGiftForTable) {
           setHasNewMessage(true);
         }
         fetchLeaderboard();
@@ -121,18 +140,9 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   // Stop camera stream on unmount
   useEffect(() => {
     return () => stopCamera();
-  }, []);
+  }, [stopCamera]);
 
   // --- NOVI CAMERA HANDLERI ---
-  const stopCamera = () => {
-    if (videoRef.current?.srcObject) {
-      (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
-      videoRef.current.srcObject = null;
-    }
-    setShowCamera(false);
-    setIsCameraLoading(false);
-  };
-
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     setIsCameraLoading(true);
     setShowCamera(true);
@@ -156,7 +166,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
           setIsCameraLoading(false);
         };
       }
-    } catch (err) { 
+    } catch { 
       setShowCamera(false);
       setIsCameraLoading(false);
     }
@@ -201,7 +211,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         });
 
         if (!error) {
-          photoTimestampRef.current = Date.now();
+          setPhotoVersion(Date.now());
           stopCamera();
           fetchLeaderboard();
         }
@@ -249,7 +259,10 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
           <div className="p-4 border-b border-gray-800 flex flex-col items-center">
              <span className="font-black text-[9px] uppercase text-blue-500 tracking-widest mb-4 italic text-center">Meni</span>
              <button 
-                onClick={() => setActiveView('messages')}
+                onClick={() => {
+                  setActiveView('messages');
+                  setHasNewMessage(false);
+                }}
                 className={`w-full py-4 rounded-2xl flex flex-col items-center gap-1 transition-all relative ${activeView === 'messages' ? "bg-pink-600 text-white" : "bg-white/5 text-gray-400"}`}
              >
                 <span className="text-xl">💝</span>
@@ -339,7 +352,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                              <div className="relative w-48 h-48 md:w-64 md:h-64 mb-8">
                                 <div className="w-full h-full rounded-[3rem] overflow-hidden border-2 border-gray-800 bg-[#111c26] shadow-2xl">
                                 {selectedEntry.party_photo ? (
-                                    <img key={selectedEntry.party_photo} src={`${STORAGE_URL}${selectedEntry.party_photo}?t=${photoTimestampRef.current}`} className="w-full h-full object-cover" />
+                                    <Image key={selectedEntry.party_photo} fill src={`${STORAGE_URL}${selectedEntry.party_photo}?t=${photoVersion}`} alt="" sizes="(max-width: 768px) 12rem, 16rem" className="object-cover" />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center text-5xl opacity-20">📸</div>
                                 )}
@@ -435,7 +448,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         )}
         <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-black text-white text-sm overflow-hidden border-2 border-white/10 shadow-lg">
           {currentUserEntry?.party_photo ? (
-            <img src={`${STORAGE_URL}${currentUserEntry.party_photo}?t=${photoTimestampRef.current}`} className="w-full h-full object-cover" />
+            <Image fill src={`${STORAGE_URL}${currentUserEntry.party_photo}?t=${photoVersion}`} alt="" sizes="2.5rem" className="object-cover" />
           ) : <span>🏆</span>}
         </div>
         <div className="flex flex-col items-start leading-none">

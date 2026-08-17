@@ -12,7 +12,26 @@ type TableLoginRequest = {
 };
 
 const MAX_ATTEMPTS = 10;
+const MAX_ATTEMPTS_PER_TABLE = 30;
 const WINDOW_SECONDS = 300; // 5 minutes
+
+async function sha256(input: string) {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function getSourceKey(request: Request) {
+  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  const connectingIp = request.headers.get("cf-connecting-ip")?.trim();
+  const userAgent = request.headers.get("user-agent")?.trim() ?? "unknown";
+  const ip = forwardedFor || realIp || connectingIp || "unknown";
+
+  return await sha256(`${ip}|${userAgent}`);
+}
 
 Deno.serve(async (request) => {
   const optionsResponse = handleOptions(request);
@@ -31,18 +50,37 @@ Deno.serve(async (request) => {
     const supabase = createAdminClient();
     const now = new Date();
     const windowStart = new Date(now.getTime() - WINDOW_SECONDS * 1000).toISOString();
+    const sourceKey = await getSourceKey(request);
 
-    // Check recent failed attempts
-    const { count } = await supabase
-      .from("login_attempts")
-      .select("*", { count: "exact", head: true })
-      .eq("table_uuid", tableUuid)
-      .eq("succeeded", false)
-      .gte("attempted_at", windowStart);
+    const [
+      { count: failedAttemptsFromSource },
+      { count: failedAttemptsForTable },
+    ] = await Promise.all([
+      supabase
+        .from("login_attempts")
+        .select("*", { count: "exact", head: true })
+        .eq("table_uuid", tableUuid)
+        .eq("source_key", sourceKey)
+        .eq("succeeded", false)
+        .gte("attempted_at", windowStart),
+      supabase
+        .from("login_attempts")
+        .select("*", { count: "exact", head: true })
+        .eq("table_uuid", tableUuid)
+        .eq("succeeded", false)
+        .gte("attempted_at", windowStart),
+    ]);
 
-    if ((count ?? 0) >= MAX_ATTEMPTS) {
+    if ((failedAttemptsFromSource ?? 0) >= MAX_ATTEMPTS) {
       return jsonResponse(
         { error: "Too many failed attempts. Try again in 5 minutes." },
+        { status: 429 },
+      );
+    }
+
+    if ((failedAttemptsForTable ?? 0) >= MAX_ATTEMPTS_PER_TABLE) {
+      return jsonResponse(
+        { error: "This table is temporarily rate limited. Try again in 5 minutes." },
         { status: 429 },
       );
     }
@@ -62,6 +100,7 @@ Deno.serve(async (request) => {
     // Record the attempt
     await supabase.from("login_attempts").insert({
       table_uuid: tableUuid,
+      source_key: sourceKey,
       succeeded: pinValid,
       attempted_at: now.toISOString(),
     });

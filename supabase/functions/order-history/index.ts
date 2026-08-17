@@ -32,7 +32,7 @@ Deno.serve(async (request) => {
 
     const { data, error } = await supabase
       .from("Orders")
-      .select("*, Item (*, Product (*))")
+      .select("idOrder, orderKind, orderTime, recipientTableId, specialRequests, status, Item (*, Product (*))")
       .eq("idTable", table.idTable)
       .order("orderTime", { ascending: false });
 
