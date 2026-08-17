@@ -3,6 +3,7 @@ import {
   readJson,
   requireTableSession,
 } from "../_shared/request.ts";
+import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 type CheckoutItem = {
@@ -46,6 +47,14 @@ Deno.serve(async (request) => {
     if (!normalizedItems.length) {
       return jsonResponse({ error: "No valid order items." }, { status: 400 });
     }
+
+    const rateLimitError = await enforceTableRateLimit({
+      action: "checkout_order",
+      limit: 10,
+      tableUuid,
+      windowSeconds: 60,
+    });
+    if (rateLimitError) return rateLimitError;
 
     const supabase = createAdminClient();
 

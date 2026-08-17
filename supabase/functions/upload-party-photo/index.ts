@@ -3,6 +3,7 @@ import {
   readJson,
   requireTableSession,
 } from "../_shared/request.ts";
+import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 type UploadPartyPhotoRequest = {
@@ -61,6 +62,14 @@ Deno.serve(async (request) => {
     if (!imageBase64) {
       return jsonResponse({ error: "Missing image payload." }, { status: 400 });
     }
+
+    const rateLimitError = await enforceTableRateLimit({
+      action: "upload_party_photo",
+      limit: 4,
+      tableUuid,
+      windowSeconds: 300,
+    });
+    if (rateLimitError) return rateLimitError;
 
     const supabase = createAdminClient();
     const { data: table, error: tableError } = await supabase

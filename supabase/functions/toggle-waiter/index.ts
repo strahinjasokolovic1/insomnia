@@ -3,6 +3,7 @@ import {
   readJson,
   requireTableSession,
 } from "../_shared/request.ts";
+import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 type ToggleWaiterRequest = {
@@ -18,6 +19,13 @@ Deno.serve(async (request) => {
     const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
     const tableUuid = session.tableUuid!;
+    const rateLimitError = await enforceTableRateLimit({
+      action: "toggle_waiter",
+      limit: 6,
+      tableUuid,
+      windowSeconds: 60,
+    });
+    if (rateLimitError) return rateLimitError;
 
     const supabase = createAdminClient();
     const { data: table, error: tableError } = await supabase

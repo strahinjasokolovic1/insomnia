@@ -3,6 +3,7 @@ import {
   readJson,
   requireTableSession,
 } from "../_shared/request.ts";
+import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 type UpdateProfileRequest = {
@@ -38,6 +39,14 @@ Deno.serve(async (request) => {
     if (!Object.keys(updates).length) {
       return jsonResponse({ error: "No profile changes provided." }, { status: 400 });
     }
+
+    const rateLimitError = await enforceTableRateLimit({
+      action: "update_profile",
+      limit: 10,
+      tableUuid,
+      windowSeconds: 300,
+    });
+    if (rateLimitError) return rateLimitError;
 
     const supabase = createAdminClient();
     const { data: table, error: tableError } = await supabase
