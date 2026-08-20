@@ -1,4 +1,6 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { enforceSourceRateLimit } from "../_shared/rate-limit.ts";
+import { getSourceKey } from "../_shared/source-key.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 type ProductHistoryRow = {
@@ -15,11 +17,25 @@ type ProductRow = {
   [key: string]: unknown;
 };
 
+type OrderItemAggregateRow = {
+  idProduct: number | string | null;
+  quantity: number | string | null;
+};
+
 Deno.serve(async (request) => {
   const optionsResponse = handleOptions(request);
   if (optionsResponse) return optionsResponse;
 
   try {
+    const sourceKey = await getSourceKey(request);
+    const rateLimitError = await enforceSourceRateLimit({
+      action: "get_catalog",
+      limit: 90,
+      sourceKey,
+      windowSeconds: 60,
+    });
+    if (rateLimitError) return rateLimitError;
+
     const supabase = createAdminClient();
     const { data: products, error: productsError } = await supabase
       .from("Product")
@@ -54,7 +70,7 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: hottestError.message }, { status: 500 });
     }
 
-    const hottestStats = ((hottestRows ?? []) as ProductHistoryRow[]).reduce(
+    let hottestStats = ((hottestRows ?? []) as ProductHistoryRow[]).reduce(
       (acc: { idProduct: number; numOfOrders: number }[], row) => {
         const existing = acc.find((item) =>
           Number(item.idProduct) === Number(row.idProduct)
@@ -73,6 +89,36 @@ Deno.serve(async (request) => {
       },
       [],
     );
+
+    if (hottestStats.length === 0) {
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from("Item")
+        .select("idProduct, quantity");
+
+      if (orderItemsError) {
+        return jsonResponse({ error: orderItemsError.message }, { status: 500 });
+      }
+
+      hottestStats = ((orderItems ?? []) as OrderItemAggregateRow[]).reduce(
+        (acc: { idProduct: number; numOfOrders: number }[], item) => {
+          const idProduct = Number(item.idProduct ?? 0);
+          if (!idProduct) return acc;
+
+          const existing = acc.find((entry) => entry.idProduct === idProduct);
+          if (existing) {
+            existing.numOfOrders += Number(item.quantity ?? 0);
+          } else {
+            acc.push({
+              idProduct,
+              numOfOrders: Number(item.quantity ?? 0),
+            });
+          }
+
+          return acc;
+        },
+        [],
+      ).sort((left, right) => right.numOfOrders - left.numOfOrders);
+    }
 
     return jsonResponse({
       hottestStats,

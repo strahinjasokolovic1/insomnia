@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useMemo, useEffect } from 'react';
-import ProductCard from './ProductCard';
+import ProductCard from '@/components/ProductCard';
+import { FireIcon, GiftIcon, SearchIcon } from './ui-icons';
 import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 import type { HottestStat, Product } from '../utils/types';
 
@@ -28,35 +29,32 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
 
     checkGifting();
     window.addEventListener('gifting-changed', checkGifting);
-    
+
     return () => window.removeEventListener('gifting-changed', checkGifting);
   }, []);
 
   const displayProducts = useMemo(() => {
     let filtered = [...products];
 
-    // 1. Prvo filtriramo po kategoriji (ako je izabrana)
     if (activeTab !== "") {
-      filtered = filtered.filter(p => p.category === activeTab);
+      filtered = filtered.filter((product) => product.category === activeTab);
     }
 
-    // 2. Pretraga (ako se kuca)
     if (searchTerm.trim()) {
-      filtered = filtered.filter(p => 
-        p.productName.toLowerCase().includes(searchTerm.toLowerCase())
+      filtered = filtered.filter((product) =>
+        product.productName.toLowerCase().includes(searchTerm.toLowerCase()),
       );
     }
 
-    // 3. HOTTEST LOGIKA (Sada radi unutar već filtrirane liste)
     if (isHottestMode) {
       return filtered
-        .map(p => {
-          const stats = hottestStats.find(s => Number(s.idProduct) === Number(p.idProduct));
-          return { ...p, hottestCount: stats ? stats.numOfOrders : 0 };
+        .map((product) => {
+          const stats = hottestStats.find((entry) => Number(entry.idProduct) === Number(product.idProduct));
+          return { ...product, hottestCount: stats ? stats.numOfOrders : 0 };
         })
-        .filter(p => p.hottestCount > 0) 
-        .sort((a, b) => b.hottestCount - a.hottestCount)
-        .slice(0, 8); // Top 8 unutar izabrane kategorije
+        .filter((product) => product.hottestCount > 0)
+        .sort((left, right) => right.hottestCount - left.hottestCount)
+        .slice(0, 8);
     }
 
     return filtered;
@@ -64,10 +62,9 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
 
   const groupedProducts = useMemo(() => {
     return displayProducts.reduce((acc: Record<string, Product[]>, product) => {
-      // Dinamički naziv sekcije
       let sectionName = product.category || "Ostalo";
       if (isHottestMode) {
-        sectionName = activeTab === "" ? "Najpopularnije 🔥" : `Hottest: ${activeTab} 🔥`;
+        sectionName = activeTab === "" ? "Najpopularnije" : `Hottest: ${activeTab}`;
       }
 
       if (!acc[sectionName]) acc[sectionName] = [];
@@ -76,121 +73,129 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
     }, {});
   }, [displayProducts, isHottestMode, activeTab]);
 
-  const allCategories = useMemo(() => Array.from(new Set(products.map(p => p.category || "Ostalo"))), [products]);
+  const allCategories = useMemo(() => Array.from(new Set(products.map((product) => product.category || "Ostalo"))), [products]);
 
-  const containerBorderClass = isGifting 
-    ? "border-pink-500/50 shadow-pink-500/10" 
-    : isOnlyHottest 
-      ? "border-red-600/50 shadow-red-600/10" 
-      : "border-gray-800/50";
+  const accentStyles = isGifting
+    ? {
+      border: "border-pink-500/28",
+      glow: "shadow-pink-500/10",
+      tint: "text-pink-400",
+      solid: "bg-pink-600 text-white border-pink-500",
+    }
+    : isOnlyHottest
+      ? {
+        border: "border-red-500/28",
+        glow: "shadow-red-500/10",
+        tint: "text-red-400",
+        solid: "bg-red-600 text-white border-red-500",
+      }
+      : {
+        border: "border-[var(--line)]",
+        glow: "shadow-[var(--soft-shadow)]",
+        tint: "text-[var(--blue)]",
+        solid: "bg-[var(--blue)] text-white border-blue-500",
+      };
 
   return (
-    <div className={`flex flex-col w-full bg-[#111c26]/30 rounded-[1.5rem] border shadow-2xl overflow-hidden mb-24 transition-all duration-500 ${containerBorderClass}`}>
-      
+    <div className="mb-24 flex w-full flex-col">
       {giftingTo && (
-        <div className="mx-4 mt-4 p-4 bg-gradient-to-r from-pink-600 to-rose-600 rounded-2xl flex justify-between items-center animate-in slide-in-from-top duration-500 shadow-lg">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">💝</span>
-            <div>
-              <p className="text-white font-black text-[10px] uppercase tracking-tighter leading-none opacity-80">Slanje pića za:</p>
-              <p className="text-white font-bold text-sm tracking-tight">{giftingTo.name}</p>
+        <div className="mb-4 rounded-[1.5rem] border border-pink-500/20 bg-gradient-to-r from-pink-600 to-rose-600 p-4 text-white shadow-lg">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <GiftIcon size={20} />
+              <div>
+                <p className="text-sm font-semibold opacity-85">Slanje pica za</p>
+                <p className="mt-1 text-base font-semibold">{giftingTo.name}</p>
+              </div>
             </div>
+            <button
+              onClick={() => {
+                localStorage.removeItem(STORAGE_GIFTING_TO);
+                localStorage.removeItem(STORAGE_GIFTING_NAME);
+                setGiftingTo(null);
+                window.dispatchEvent(new CustomEvent('gifting-changed'));
+              }}
+              className="rounded-xl border border-white/15 bg-black/20 px-4 py-2 text-sm font-semibold transition-colors hover:bg-black/40"
+            >
+              Otkazi
+            </button>
           </div>
-          <button 
-            onClick={() => {
-              localStorage.removeItem(STORAGE_GIFTING_TO);
-              localStorage.removeItem(STORAGE_GIFTING_NAME);
-              setGiftingTo(null);
-              window.dispatchEvent(new CustomEvent('gifting-changed'));
-            }}
-            className="bg-black/20 hover:bg-black/40 text-white px-3 py-2 rounded-xl text-[9px] font-black uppercase border border-white/10 transition-colors"
-          >
-            Otkaži
-          </button>
         </div>
       )}
-      
-      <div /*Pretraga menija*/ className="px-3 py-3 bg-[#111c26]/95">
-        <div className="flex items-center gap-2 w-full">
-          <div className="flex-1 min-w-0">
-            <input 
+
+      <div className="mb-4 flex items-center gap-3">
+        <div className="min-w-0 flex-1 rounded-[1.7rem] border border-[var(--line)] bg-[var(--panel)] shadow-[var(--soft-shadow)] backdrop-blur-xl">
+          <div className="flex h-[60px] items-center gap-3 rounded-[1.7rem] px-4">
+            <SearchIcon size={18} className="text-[var(--text-soft)]" />
+            <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Pretraži meni..."
-              className={`w-full bg-[#0a1219] border rounded-2xl px-4 py-4 text-white text-base outline-none transition-all placeholder:text-gray-600 
-                ${isGifting ? "focus:border-pink-500 border-pink-900/30" : isOnlyHottest ? "focus:border-red-500 border-red-900/30" : "focus:border-blue-500 border-gray-700"}`}
+              placeholder="Pretrazi meni..."
+              className="w-full border border-transparent bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-soft)]"
             />
           </div>
-          <button 
-            onClick={() => setIsHottestMode(!isHottestMode)}
-            className={`flex-none min-w-[70px] h-[58px] rounded-2xl transition-all flex flex-col items-center justify-center border-2 ${
-              isHottestMode 
-                ? "bg-red-600 border-red-500 text-white shadow-[0_0_20px_rgba(220,38,38,0.5)]" 
-                : "bg-[#0a1219] border-gray-700 text-gray-400"
-            }`}
-          >
-            <span className="text-2xl leading-none">🔥</span>
-            <span className="text-[9px] font-black uppercase mt-0.5 tracking-tighter">Hottest</span>
-          </button>
         </div>
+
+        <button
+          onClick={() => setIsHottestMode(!isHottestMode)}
+          className={`inline-flex h-[60px] shrink-0 flex-col items-center justify-center gap-1 rounded-[1.4rem] border px-4 text-sm font-semibold transition-all ${isHottestMode ? accentStyles.solid : "border-[var(--line)] bg-[var(--panel)] text-[var(--text-soft)] shadow-[var(--soft-shadow)] backdrop-blur-xl"}`}
+        >
+          <FireIcon size={16} />
+          Hottest
+        </button>
       </div>
 
-      <div /*Odabir kategorije*/ className="px-3 pb-3 bg-[#111c26]/95 border-b shadow-2xl border-gray-800/50 overflow-hidden no-scrollbar z-10">
-        <div className="flex gap-2">
+      <div className="mb-6 overflow-x-auto no-scrollbar">
+        <div className="flex gap-3 pb-1">
           <button
             onClick={() => setActiveTab("")}
-            className={`px-4 py-2 rounded-2xl text-[14px] font-black uppercase tracking-widest transition-all border-2 ${
-              activeTab === "" 
-                ? (isGifting ? "bg-pink-600 border-pink-500 text-white shadow-lg" : isOnlyHottest ? "bg-red-600 border-red-500 text-white shadow-lg" : "bg-blue-600 border-blue-500 text-white shadow-lg") 
-                : "bg-[#0a1219] border-gray-700 text-gray-500"
+            className={`rounded-full border px-5 py-3 text-sm font-semibold transition-all ${
+              activeTab === "" ? accentStyles.solid : "border-[var(--line)] bg-[var(--panel)] text-[var(--text-soft)] backdrop-blur-xl"
             }`}
           >
             Sve
           </button>
-          {allCategories.map((cat) => (
+          {allCategories.map((category) => (
             <button
-              key={cat}
-              onClick={() => setActiveTab(cat)}
-              className={`px-4 py-2 rounded-2xl text-[14px] font-black uppercase tracking-widest transition-all border-2 whitespace-nowrap ${
-                activeTab === cat 
-                  ? (isGifting ? "bg-pink-600 border-pink-500 text-white" : isOnlyHottest ? "bg-red-600 border-red-500 text-white shadow-lg" : "bg-blue-600 border-blue-500 text-white") 
-                  : "bg-[#0a1219] border-gray-700 text-gray-500"
+              key={category}
+              onClick={() => setActiveTab(category)}
+              className={`whitespace-nowrap rounded-full border px-5 py-3 text-sm font-semibold transition-all ${
+                activeTab === category ? accentStyles.solid : "border-[var(--line)] bg-[var(--panel)] text-[var(--text-soft)] backdrop-blur-xl"
               }`}
             >
-              {cat}
+              {category}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="min-h-[50vh] overflow-y-auto no-scrollbar p-4 md:p-8 bg-gradient-to-b from-transparent to-[#0a1219]/70">
+      <div className="min-h-[50vh]">
         {Object.keys(groupedProducts).length > 0 ? (
-          <div className="space-y-4">
+          <div className="space-y-8">
             {Object.keys(groupedProducts).map((category) => (
               <div key={category} className="animate-in fade-in duration-700">
-                <div className="flex items-center gap-3 mb-3 px-1">
-                  <h3 className={`text-[15px] font-black uppercase tracking-[0.25em] 
-                    ${isGifting ? "text-pink-400" : isOnlyHottest ? "text-red-500" : "text-white"}`}>
+                <div className="mb-4 flex items-center gap-3 px-1">
+                  <h3 className={`text-base font-semibold ${accentStyles.tint}`}>
                     {category}
                   </h3>
-                  <div className={`h-[2px] flex-1 rounded-full 
-                    ${isGifting ? "bg-gradient-to-r from-pink-600/30 to-transparent" : isOnlyHottest ? "bg-gradient-to-r from-red-600/30 to-transparent" : "bg-gradient-to-r from-blue-600/30 to-transparent"}`} 
-                  />
+                  <div className="h-px flex-1 rounded-full bg-[var(--line)]" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:gap-6">
-                  {groupedProducts[category].map((p) => (
-                    <ProductCard key={p.idProduct} product={p} />
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                  {groupedProducts[category].map((product) => (
+                    <ProductCard key={product.idProduct} product={product} />
                   ))}
                 </div>
               </div>
             ))}
           </div>
         ) : (
-          <div className="h-60 flex flex-col items-center justify-center text-gray-700 font-black uppercase text-xs tracking-[0.4em] gap-4">
-            <span className="text-4xl opacity-20">🔎</span>
-            Nema rezultata
+          <div className="flex h-72 flex-col items-center justify-center gap-4 text-center">
+            <div>
+              <p className="text-base font-semibold text-[var(--text-soft)]">Nema rezultata</p>
+              <p className="mt-2 text-base text-[var(--text)]">Promeni pretragu ili kategoriju.</p>
+            </div>
           </div>
         )}
       </div>

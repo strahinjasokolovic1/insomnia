@@ -1,15 +1,15 @@
 "use client";
+
 import Image from 'next/image';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { supabase } from '../utils/supabase/client';
-
+import { CameraIcon, ChatIcon, GiftIcon, PencilIcon, RefreshIcon, TrophyIcon, XIcon } from './ui-icons';
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
+const SELECTED_LEADERBOARD_TABLE_KEY = 'leaderboard_selected_table_id';
 
-// --- INTERFEJSI ---
 interface LeaderboardEntry {
   idTable: number;
   username: string | null;
@@ -43,17 +43,13 @@ interface LeaderboardProps {
   onOpenChange?: (isOpen: boolean) => void;
 }
 
-type OrderInsertPayload = RealtimePostgresChangesPayload<{ orderKind?: string | null; recipientTableId?: number | null; status: number }>;
-
 export default function Leaderboard({ currentTableId, onOpenChange }: LeaderboardProps) {
-  // --- STATE ---
   const [data, setData] = useState<LeaderboardEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeView, setActiveView] = useState<'profile' | 'messages'>('profile');
   const [selectedEntry, setSelectedEntry] = useState<LeaderboardEntry | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasNewMessage, setHasNewMessage] = useState(false);
-  
   const [isUploading, setIsUploading] = useState(false);
   const [isEditingUsername, setIsEditingUsername] = useState(false);
   const [isEditingDesc, setIsEditingDesc] = useState(false);
@@ -61,15 +57,18 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   const [newDesc, setNewDesc] = useState("");
   const [mounted, setMounted] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
-  
-  // --- NOVI CAMERA STATE ---
   const [showCamera, setShowCamera] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
   const [isCameraLoading, setIsCameraLoading] = useState(false);
+
+  const selectedTableIdRef = useRef<number | null>(null);
+  const latestMessageIdRef = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const STORAGE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
+  const storageUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
+  const currentTableEntry = data.find((entry) => String(entry.idTable) === String(currentTableId)) ?? null;
+  const triggerLabel = currentTableEntry?.username?.trim() || (currentTableId ? `Sto #${currentTableId}` : 'Leaderboard');
 
   const stopCamera = useCallback(() => {
     if (videoRef.current?.srcObject) {
@@ -80,14 +79,27 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     setIsCameraLoading(false);
   }, []);
 
-  // --- LOGIKA ---
   useEffect(() => {
     queueMicrotask(() => {
       setPhotoVersion(Date.now());
+      const storedSelectedTable = localStorage.getItem(SELECTED_LEADERBOARD_TABLE_KEY);
+      if (storedSelectedTable) selectedTableIdRef.current = Number(storedSelectedTable);
       setMounted(true);
     });
   }, []);
-  useEffect(() => { if (onOpenChange) onOpenChange(isOpen); }, [isOpen, onOpenChange]);
+
+  useEffect(() => {
+    if (onOpenChange) onOpenChange(isOpen);
+  }, [isOpen, onOpenChange]);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  const pinSelectedTable = useCallback((idTable: number) => {
+    selectedTableIdRef.current = idTable;
+    localStorage.setItem(SELECTED_LEADERBOARD_TABLE_KEY, String(idTable));
+  }, []);
 
   const fetchLeaderboard = useCallback(async () => {
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
@@ -99,112 +111,117 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     if (error || !data) return;
 
     const finalData: LeaderboardEntry[] = data.leaderboard ?? [];
-    setData(finalData);
-    setMessages(data.messages ?? []);
+    const nextMessages: Message[] = data.messages ?? [];
+    const latestMessageId = nextMessages[0]?.idOrder ?? null;
 
-    setSelectedEntry(prev => {
-      if (prev) {
-        const updated = finalData.find(e => e.idTable === prev.idTable);
-        return updated ?? prev;
-      }
-      return finalData.find(e => String(e.idTable) === String(currentTableId)) ?? null;
+    if (
+      latestMessageIdRef.current !== null &&
+      latestMessageId !== null &&
+      latestMessageId !== latestMessageIdRef.current &&
+      (!isOpen || activeView !== 'messages')
+    ) {
+      setHasNewMessage(true);
+    }
+
+    latestMessageIdRef.current = latestMessageId;
+    setData(finalData);
+    setMessages(nextMessages);
+
+    setSelectedEntry((prev) => {
+      const preferredTableId = selectedTableIdRef.current ?? prev?.idTable ?? Number(currentTableId);
+      const updated = finalData.find((entry) => entry.idTable === preferredTableId)
+        ?? finalData.find((entry) => String(entry.idTable) === String(currentTableId))
+        ?? null;
+
+      if (updated) selectedTableIdRef.current = updated.idTable;
+      return updated;
     });
-  }, [currentTableId]);
+  }, [activeView, currentTableId, isOpen]);
 
   useEffect(() => {
     if (!currentTableId) return;
+
     queueMicrotask(() => {
       void fetchLeaderboard();
     });
 
-    const channel = supabase
-      .channel('leaderboard-v2')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'Item' }, () => fetchLeaderboard())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'Table' }, () => fetchLeaderboard())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'Orders' }, (payload: OrderInsertPayload) => {
-        const newOrder = payload.new;
-        const isNewGiftForTable = (
-          ('recipientTableId' in newOrder && newOrder.recipientTableId === Number(currentTableId)) ||
-          ('status' in newOrder && typeof newOrder.status === 'number' && newOrder.status > 1000 && (newOrder.status % 1000) === Number(currentTableId))
-        );
-        if (isNewGiftForTable) {
-          setHasNewMessage(true);
-        }
-        fetchLeaderboard();
-      })
-      .subscribe();
+    const interval = window.setInterval(() => {
+      void fetchLeaderboard();
+    }, 10000);
 
-    return () => { supabase.removeChannel(channel); };
+    return () => window.clearInterval(interval);
   }, [currentTableId, fetchLeaderboard]);
 
-  // Stop camera stream on unmount
-  useEffect(() => {
-    return () => stopCamera();
-  }, [stopCamera]);
-
-  // --- NOVI CAMERA HANDLERI ---
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     setIsCameraLoading(true);
     setShowCamera(true);
-    
+
     if (videoRef.current?.srcObject) {
-      (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
+      (videoRef.current.srcObject as MediaStream).getTracks().forEach((track) => track.stop());
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { 
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
           facingMode: mode,
           width: { ideal: 1280 },
-          height: { ideal: 1280 }
-        }, 
-        audio: false 
+          height: { ideal: 1280 },
+        },
+        audio: false,
       });
+
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          setIsCameraLoading(false);
-        };
+        videoRef.current.onloadedmetadata = () => setIsCameraLoading(false);
       }
-    } catch { 
+    } catch {
       setShowCamera(false);
       setIsCameraLoading(false);
     }
   };
 
   const toggleCamera = () => {
-    const newMode = facingMode === "user" ? "environment" : "user";
-    setFacingMode(newMode);
-    startCamera(newMode);
+    const nextMode = facingMode === "user" ? "environment" : "user";
+    setFacingMode(nextMode);
+    void startCamera(nextMode);
   };
 
   const captureAndUpload = async () => {
     if (!videoRef.current || !canvasRef.current || !currentTableId) return;
     setIsUploading(true);
-    
+
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    canvas.width = video.videoWidth; 
+    canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    
+
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      setIsUploading(false);
+      return;
+    }
 
     if (facingMode === "user") {
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
     }
-    
+
     ctx.drawImage(video, 0, 0);
-    
+
     canvas.toBlob(async (blob) => {
-      if (!blob) { setIsUploading(false); return; }
+      if (!blob) {
+        setIsUploading(false);
+        return;
+      }
 
       const reader = new FileReader();
       reader.onloadend = async () => {
         const imageBase64 = reader.result as string;
         const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-        if (!tableSessionToken) { setIsUploading(false); return; }
+        if (!tableSessionToken) {
+          setIsUploading(false);
+          return;
+        }
 
         const { error } = await supabase.functions.invoke('upload-party-photo', {
           body: { tableSessionToken, imageBase64 },
@@ -213,8 +230,9 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
         if (!error) {
           setPhotoVersion(Date.now());
           stopCamera();
-          fetchLeaderboard();
+          void fetchLeaderboard();
         }
+
         setIsUploading(false);
       };
       reader.readAsDataURL(blob);
@@ -238,198 +256,252 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     const { error } = await supabase.functions.invoke('update-profile', {
       body: { tableSessionToken, [field]: value },
     });
-    if (!error) { 
-      setIsEditingUsername(false); 
+
+    if (!error) {
+      setIsEditingUsername(false);
       setIsEditingDesc(false);
-      fetchLeaderboard(); 
+      void fetchLeaderboard();
     }
   };
 
-  const currentUserEntry = data.find(e => String(e.idTable) === String(currentTableId));
-
-  // --- MODALNI SADRŽAJ ---
-  const ModalContent = (
+  const modalContent = (
     <div className={`fixed inset-0 z-[10000] ${isOpen ? 'flex' : 'hidden'} flex-col overflow-hidden`}>
-      <div className="absolute inset-0 bg-black/95 backdrop-blur-md" onClick={() => { setIsOpen(false); stopCamera(); }} />
-      
-      <div className="relative flex-1 w-full max-w-5xl mx-auto bg-[#0a1219] flex flex-row overflow-hidden lg:my-10 lg:rounded-[3rem] border-t border-gray-800 lg:border">
-        
-        {/* LEVA LISTA */}
-        <div className="w-[85px] md:w-1/3 bg-[#111c26] border-r border-gray-800 flex flex-col h-full shrink-0">
-          <div className="p-4 border-b border-gray-800 flex flex-col items-center">
-             <span className="font-black text-[9px] uppercase text-blue-500 tracking-widest mb-4 italic text-center">Meni</span>
-             <button 
-                onClick={() => {
-                  setActiveView('messages');
-                  setHasNewMessage(false);
-                }}
-                className={`w-full py-4 rounded-2xl flex flex-col items-center gap-1 transition-all relative ${activeView === 'messages' ? "bg-pink-600 text-white" : "bg-white/5 text-gray-400"}`}
-             >
-                <span className="text-xl">💝</span>
-                <span className="text-[7px] font-black uppercase tracking-tighter">Poruke</span>
-                {hasNewMessage && (
-                  <div className="absolute top-2 right-4 flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-                  </div>
-                )}
-             </button>
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-xl" onClick={() => { setIsOpen(false); stopCamera(); }} />
+
+      <div className="relative mx-auto flex h-full w-full max-w-5xl flex-1 flex-row overflow-hidden border-t border-[var(--line)] bg-[var(--surface-glow)] shadow-[var(--soft-shadow)] lg:my-10 lg:rounded-[3rem] lg:border">
+        <div className="flex h-full w-[96px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--panel)] md:w-[220px]">
+          <div className="flex flex-col items-center border-b border-[var(--line)] p-4">
+            <span className="mb-4 text-sm font-medium text-[var(--blue)]">Meni</span>
+            <button
+              onClick={() => {
+                setActiveView('messages');
+                setHasNewMessage(false);
+              }}
+              className={`relative flex w-full flex-col items-center justify-center gap-2 rounded-[1.6rem] px-3 py-3 transition-all ${activeView === 'messages' ? "bg-pink-600 text-white" : "border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)]"}`}
+            >
+              <ChatIcon size={18} />
+              <span className="text-sm font-medium">Poruke</span>
+              {hasNewMessage && (
+                <div className="absolute right-3 top-2 flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+                </div>
+              )}
+            </button>
           </div>
-          <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+
+          <div className="no-scrollbar flex-1 overflow-y-auto pb-8">
             {data.map((entry) => (
-              <button key={entry.idTable} onClick={() => { setSelectedEntry(entry); setActiveView('profile'); stopCamera(); }}
-                className={`w-full p-5 flex flex-col items-center md:items-start border-l-4 transition-all ${selectedEntry?.idTable === entry.idTable && activeView === 'profile' ? "bg-blue-600/20 border-blue-600" : "border-transparent"}`}>
-                <span className={`font-black text-[10px] md:text-lg uppercase italic text-center md:text-left ${selectedEntry?.idTable === entry.idTable && activeView === 'profile' ? "text-blue-500" : "text-white"}`}>
-                    {entry.username || `#${entry.idTable}`}
+              <button
+                key={entry.idTable}
+                onClick={() => {
+                  pinSelectedTable(entry.idTable);
+                  setSelectedEntry(entry);
+                  setActiveView('profile');
+                  stopCamera();
+                }}
+                className={`flex w-full flex-col items-center border-l-4 px-3 py-4 text-center transition-all md:items-start md:text-left ${selectedEntry?.idTable === entry.idTable && activeView === 'profile' ? "border-blue-600 bg-blue-600/12" : "border-transparent"}`}
+              >
+                <span className={`text-base font-semibold ${selectedEntry?.idTable === entry.idTable && activeView === 'profile' ? "text-[var(--blue)]" : "text-[var(--text)]"}`}>
+                  {entry.username || `#${entry.idTable}`}
                 </span>
-                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter">#{entry.rank} MESTO</span>
+                <span className="mt-1 text-sm font-medium text-[var(--text-soft)]">#{entry.rank}</span>
               </button>
             ))}
           </div>
         </div>
 
-        {/* DESNI PANEL */}
-        <div className="flex-1 relative flex flex-col h-full overflow-hidden">
-          <div className="w-full flex justify-end p-4 shrink-0">
-            <button onClick={() => { setIsOpen(false); stopCamera(); }} className="bg-white/5 px-5 py-2 rounded-full text-gray-400 text-[9px] font-black uppercase tracking-widest hover:text-white transition-colors">Zatvori</button>
+        <div className="relative flex h-full flex-1 flex-col overflow-hidden">
+          <div className="flex w-full shrink-0 justify-end p-4">
+            <button
+              onClick={() => { setIsOpen(false); stopCamera(); }}
+              className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-5 py-3 text-base font-medium text-[var(--text-soft)] transition-colors hover:text-[var(--text)]"
+            >
+              Zatvori
+            </button>
           </div>
-          
-          <div className="flex-1 overflow-y-auto no-scrollbar p-6 flex flex-col items-center pb-32">
+
+          <div className="no-scrollbar flex flex-1 flex-col items-center overflow-y-auto p-6 pb-32">
             {activeView === 'messages' ? (
-                <div className="w-full max-w-md animate-in fade-in slide-in-from-right-4 duration-300">
-                    <h3 className="text-white text-3xl font-black uppercase italic mb-8 tracking-tighter text-center leading-tight">Primljeni<br/><span className="text-pink-500">Pokloni 💝</span></h3>
-                    <div className="space-y-6">
-                        {messages.length > 0 ? messages.map((m) => (
-                            <div key={m.idOrder} className="bg-gradient-to-br from-[#1a0a12] to-[#111c26] border border-pink-500/20 p-6 rounded-[2.5rem] relative shadow-2xl">
-                                <div className="flex justify-between items-center mb-4 border-b border-pink-500/10 pb-3">
-                                    <div className="flex flex-col">
-                                        <span className="text-[8px] font-black text-pink-500 uppercase tracking-widest">Šalje vam:</span>
-                                        <span className="text-white font-black text-xs uppercase italic">{m.senderTable?.username || `Sto #${m.senderTable?.idTable}`}</span>
-                                    </div>
-                                    <span className="text-[10px] text-gray-500 font-bold italic">{new Date(m.orderTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}h</span>
-                                </div>
-                                <div className="flex flex-wrap gap-2 mb-4">
-                                  {m.orderItems?.map((item, idx) => (
-                                    <div key={idx} className="bg-pink-500/10 border border-pink-500/30 px-3 py-1 rounded-full flex items-center gap-2">
-                                      <span className="text-[10px] font-black text-pink-400">{item.quantity}x</span>
-                                      <span className="text-[10px] font-bold text-white uppercase tracking-tight">{item.product?.productName}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                                <p className="text-pink-100/90 text-[13px] font-medium italic leading-relaxed bg-black/20 p-4 rounded-2xl">
-                                    {m.specialRequests?.replace(/🎁 POKLON ZA STO \d+/, '').replace('| Poruka: ', '') || "Uživajte u piću! 🥂"}
-                                </p>
-                            </div>
-                        )) : (
-                            <div className="text-center py-20 opacity-20 font-black uppercase text-[10px] tracking-widest text-white">Nema primljenih poruka</div>
-                        )}
-                    </div>
-                </div>
-            ) : (
-                showCamera ? (
-                    <div className="absolute inset-0 z-50 bg-black flex flex-col animate-in fade-in duration-300">
-                        {isCameraLoading && (
-                          <div className="absolute inset-0 flex items-center justify-center z-10 bg-black">
-                            <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+              <div className="animate-in fade-in slide-in-from-right-4 w-full max-w-md duration-300">
+                <h3 className="mb-8 text-center text-3xl font-semibold italic text-white">
+                  Primljeni
+                  <br />
+                  <span className="text-pink-400">Pokloni</span>
+                </h3>
+                <div className="space-y-6">
+                  {messages.length > 0 ? messages.map((message) => (
+                    <div key={message.idOrder} className="relative rounded-[2.2rem] border border-pink-500/20 bg-gradient-to-br from-[#1a0a12] to-[#111c26] p-6 shadow-2xl">
+                      <div className="mb-4 flex items-center justify-between border-b border-pink-500/10 pb-3">
+                        <div className="flex flex-col">
+                          <span className="text-sm font-medium text-pink-400">Salje vam:</span>
+                          <span className="text-base font-semibold italic text-white">
+                            {message.senderTable?.username || `Sto #${message.senderTable?.idTable}`}
+                          </span>
+                        </div>
+                        <span className="text-sm font-medium italic text-gray-400">
+                          {new Date(message.orderTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}h
+                        </span>
+                      </div>
+
+                      <div className="mb-4 flex flex-wrap gap-2">
+                        {message.orderItems?.map((item, idx) => (
+                          <div key={idx} className="flex items-center gap-2 rounded-full border border-pink-500/30 bg-pink-500/10 px-3 py-1">
+                            <span className="text-sm font-semibold text-pink-300">{item.quantity}x</span>
+                            <span className="text-sm font-medium text-white">{item.product?.productName}</span>
                           </div>
-                        )}
-                        <video ref={videoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`} />
-                        <div className="absolute bottom-12 inset-x-0 flex items-center justify-around px-10">
-                            <button onClick={stopCamera} className="w-12 h-12 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/20 active:scale-90">✕</button>
-                            <button 
-                                onClick={captureAndUpload} 
-                                disabled={isUploading || isCameraLoading}
-                                className={`w-20 h-20 bg-white rounded-full border-[6px] border-gray-500/30 shadow-2xl active:scale-90 transition-transform flex items-center justify-center ${isUploading ? 'opacity-50' : ''}`}
-                            >
-                                {isUploading && <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>}
-                            </button>
-                            <button onClick={toggleCamera} className="w-12 h-12 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center text-white border border-white/20 active:scale-90">🔄</button>
-                        </div>
+                        ))}
+                      </div>
+
+                      <p className="rounded-2xl bg-black/20 p-4 text-base font-medium italic leading-relaxed text-pink-100/90">
+                        {message.specialRequests?.replace(/🎁 POKLON ZA STO \d+/, '').replace('| Poruka: ', '') || "Uzivajte u picu!"}
+                      </p>
                     </div>
+                  )) : (
+                    <div className="py-20 text-center text-base font-medium text-white opacity-30">
+                      Nema primljenih poruka
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : showCamera ? (
+              <div className="animate-in fade-in absolute inset-0 z-50 flex flex-col bg-black duration-300">
+                {isCameraLoading && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
+                    <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+                  </div>
+                )}
+                <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`} />
+                <div className="absolute inset-x-0 bottom-12 flex items-center justify-around px-10">
+                  <button onClick={stopCamera} className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md active:scale-90">
+                    <XIcon size={18} />
+                  </button>
+                  <button
+                    onClick={captureAndUpload}
+                    disabled={isUploading || isCameraLoading}
+                    className={`flex h-20 w-20 items-center justify-center rounded-full border-[6px] border-gray-500/30 bg-white shadow-2xl transition-transform active:scale-90 ${isUploading ? 'opacity-50' : ''}`}
+                  >
+                    {isUploading && <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />}
+                  </button>
+                  <button onClick={toggleCamera} className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md active:scale-90">
+                    <RefreshIcon size={18} />
+                  </button>
+                </div>
+              </div>
+            ) : selectedEntry ? (
+              <div className="animate-in fade-in flex w-full flex-col items-center duration-300">
+                <div className="relative mb-8 h-48 w-48 md:h-64 md:w-64">
+                  <div className="relative h-full w-full overflow-hidden rounded-[3rem] border-2 border-gray-800 bg-[#111c26] shadow-2xl">
+                    {selectedEntry.party_photo ? (
+                      <Image
+                        key={selectedEntry.party_photo}
+                        fill
+                        src={`${storageUrl}${selectedEntry.party_photo}?t=${photoVersion}`}
+                        alt=""
+                        sizes="(max-width: 768px) 12rem, 16rem"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-[var(--text-soft)] opacity-25">
+                        <CameraIcon size={42} />
+                      </div>
+                    )}
+                  </div>
+                  {String(selectedEntry.idTable) === String(currentTableId) && (
+                    <button onClick={() => void startCamera()} className="absolute -bottom-2 -right-2 rounded-2xl border-4 border-[#0a1219] bg-blue-600 p-4 shadow-xl transition-transform active:scale-90">
+                      <CameraIcon size={20} className="text-white" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="mb-4 text-center">
+                  {isEditingUsername ? (
+                    <div className="flex flex-col items-center gap-4">
+                      <input
+                        autoFocus
+                        className="rounded-2xl border-2 border-blue-600 bg-[#111c26] p-3 text-center text-2xl font-semibold text-white outline-none"
+                        value={newUsername}
+                        onChange={(e) => setNewUsername(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleUpdateProfile('username', newUsername);
+                        }}
+                      />
+                      <div className="flex gap-2">
+                        <button onClick={() => setIsEditingUsername(false)} className="rounded-full bg-white/5 px-4 py-2 text-sm font-medium text-gray-300">
+                          Otkazi
+                        </button>
+                        <button onClick={() => void handleUpdateProfile('username', newUsername)} className="rounded-full bg-blue-600 px-6 py-2 text-sm font-medium text-white">
+                          Sacuvaj
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-3">
+                      <h3 className="text-3xl font-semibold italic text-[var(--text)] md:text-5xl">
+                        {selectedEntry.username || `Sto #${selectedEntry.idTable}`}
+                      </h3>
+                      {String(selectedEntry.idTable) === String(currentTableId) && (
+                        <button onClick={() => { setNewUsername(selectedEntry.username || ""); setIsEditingUsername(true); }} className="text-[var(--text-soft)] opacity-60 transition-colors hover:text-[var(--text)]">
+                          <PencilIcon size={16} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mb-10 flex w-full max-w-sm flex-col items-center gap-4 text-center">
+                  {isEditingDesc ? (
+                    <>
+                      <textarea
+                        autoFocus
+                        className="h-32 w-full resize-none rounded-[2rem] border-2 border-blue-600 bg-[#111c26] p-6 text-center text-base font-medium italic text-gray-300 outline-none"
+                        value={newDesc}
+                        onChange={(e) => setNewDesc(e.target.value)}
+                      />
+                      <div className="flex gap-2">
+                        <button onClick={() => setIsEditingDesc(false)} className="rounded-full bg-white/5 px-4 py-2 text-sm font-medium text-gray-300">
+                          Otkazi
+                        </button>
+                        <button onClick={() => void handleUpdateProfile('description', newDesc)} className="rounded-full bg-blue-600 px-6 py-2 text-sm font-medium text-white">
+                          Sacuvaj
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      onClick={() => {
+                        if (String(selectedEntry.idTable) === String(currentTableId)) {
+                          setNewDesc(selectedEntry.description || "");
+                          setIsEditingDesc(true);
+                        }
+                      }}
+                      className={`relative w-full rounded-[2rem] border p-6 transition-all ${String(selectedEntry.idTable) === String(currentTableId) ? "cursor-pointer border-blue-600/20 bg-blue-600/5" : "border-[var(--line)] bg-[var(--panel)]"}`}
+                    >
+                      <p className="text-base font-medium italic leading-relaxed text-[var(--text-soft)]">
+                        {selectedEntry.description || (String(selectedEntry.idTable) === String(currentTableId) ? "Dodaj svoj status..." : "Nema status.")}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {String(selectedEntry.idTable) !== String(currentTableId) ? (
+                  <button
+                    onClick={handleSendDrink}
+                    className="flex w-full max-w-xs items-center justify-center gap-3 rounded-[1.5rem] bg-blue-600 py-5 text-base font-semibold text-white shadow-xl transition-all active:scale-95"
+                  >
+                    <GiftIcon size={18} />
+                    Posalji pice
+                  </button>
                 ) : (
-                    selectedEntry && (
-                        <div className="w-full flex flex-col items-center animate-in fade-in duration-300">
-                             <div className="relative w-48 h-48 md:w-64 md:h-64 mb-8">
-                                <div className="w-full h-full rounded-[3rem] overflow-hidden border-2 border-gray-800 bg-[#111c26] shadow-2xl">
-                                {selectedEntry.party_photo ? (
-                                    <Image key={selectedEntry.party_photo} fill src={`${STORAGE_URL}${selectedEntry.party_photo}?t=${photoVersion}`} alt="" sizes="(max-width: 768px) 12rem, 16rem" className="object-cover" />
-                                ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-5xl opacity-20">📸</div>
-                                )}
-                                </div>
-                                {String(selectedEntry.idTable) === String(currentTableId) && (
-                                <button onClick={() => startCamera()} className="absolute -bottom-2 -right-2 bg-blue-600 p-4 rounded-2xl shadow-xl border-4 border-[#0a1219] active:scale-90 transition-transform">
-                                    <span className="text-white text-xl">📷</span>
-                                </button>
-                                )}
-                            </div>
-
-                            <div className="mb-4 text-center">
-                                {isEditingUsername ? (
-                                  <div className="flex flex-col items-center gap-4">
-                                    <input 
-                                        autoFocus className="bg-[#111c26] border-2 border-blue-600 text-white text-2xl font-black uppercase p-3 rounded-2xl text-center outline-none"
-                                        value={newUsername} onChange={(e) => setNewUsername(e.target.value)}
-                                        onKeyDown={(e) => { if (e.key === 'Enter') handleUpdateProfile('username', newUsername); }}
-                                    />
-                                    <div className="flex gap-2">
-                                        <button onClick={() => setIsEditingUsername(false)} className="px-4 py-2 bg-white/5 text-gray-400 text-[10px] font-black uppercase rounded-full">Otkaži</button>
-                                        <button onClick={() => handleUpdateProfile('username', newUsername)} className="px-6 py-2 bg-blue-600 text-white text-[10px] font-black uppercase rounded-full">Sačuvaj</button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                <div className="flex items-center justify-center gap-3">
-                                    <h3 className="text-3xl md:text-5xl font-black text-white uppercase italic tracking-tighter">
-                                    {selectedEntry.username || `Sto #${selectedEntry.idTable}`}
-                                    </h3>
-                                    {String(selectedEntry.idTable) === String(currentTableId) && (
-                                    <button onClick={() => { setNewUsername(selectedEntry.username || ""); setIsEditingUsername(true); }} className="opacity-30">✏️</button>
-                                    )}
-                                </div>
-                                )}
-                            </div>
-
-                            <div className="w-full max-w-sm mb-10 text-center flex flex-col items-center gap-4">
-                                {isEditingDesc ? (
-                                    <>
-                                        <textarea
-                                            autoFocus
-                                            className="w-full bg-[#111c26] border-2 border-blue-600 text-gray-300 text-sm md:text-base font-medium italic p-6 rounded-[2rem] text-center outline-none resize-none h-32"
-                                            value={newDesc}
-                                            onChange={(e) => setNewDesc(e.target.value)}
-                                        />
-                                        <div className="flex gap-2">
-                                            <button onClick={() => setIsEditingDesc(false)} className="px-4 py-2 bg-white/5 text-gray-400 text-[10px] font-black uppercase rounded-full">Otkaži</button>
-                                            <button onClick={() => handleUpdateProfile('description', newDesc)} className="px-6 py-2 bg-blue-600 text-white text-[10px] font-black uppercase rounded-full">Sačuvaj</button>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div onClick={() => { if (String(selectedEntry.idTable) === String(currentTableId)) { setNewDesc(selectedEntry.description || ""); setIsEditingDesc(true); } }}
-                                        className={`relative w-full p-6 rounded-[2rem] border transition-all ${String(selectedEntry.idTable) === String(currentTableId) ? "bg-blue-600/5 border-blue-600/20 cursor-pointer" : "bg-white/5 border-white/5"}`}>
-                                        <p className={`text-sm md:text-base font-medium italic leading-relaxed ${selectedEntry.description ? "text-gray-300" : "text-gray-600"}`}>
-                                        {selectedEntry.description || (String(selectedEntry.idTable) === String(currentTableId) ? "Dodaj svoj status..." : "Nema status.")}
-                                        </p>
-                                    </div>
-                                )}
-                            </div>
-
-                            {String(selectedEntry.idTable) !== String(currentTableId) ? (
-                                <button 
-                                    onClick={handleSendDrink} 
-                                    className="w-full max-w-xs bg-blue-600 text-white py-5 rounded-[1.5rem] font-black text-xs uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3"
-                                >
-                                    <span>🎁</span> POŠALJI PIĆE
-                                </button>
-                            ) : (
-                                <div className="bg-[#111c26] border border-gray-800 p-8 rounded-[3rem] text-center w-full max-w-xs">
-                                    <p className="text-gray-500 text-[10px] uppercase font-black mb-2 tracking-widest">TRENUTNI SCORE</p>
-                                    <p className="text-white text-4xl font-black">{selectedEntry.total_spent?.toLocaleString()} <span className="text-blue-500 text-sm">RSD</span></p>
-                                </div>
-                            )}
-                        </div>
-                    )
-                )
-            )}
+                  <div className="w-full max-w-xs rounded-[3rem] border border-gray-800 bg-[#111c26] p-8 text-center">
+                    <p className="mb-2 text-sm font-medium text-gray-400">Trenutni score</p>
+                    <p className="text-4xl font-black text-white">
+                      {selectedEntry.total_spent?.toLocaleString()} <span className="text-sm text-blue-500">RSD</span>
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
@@ -439,25 +511,27 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   return (
     <>
-      <button onClick={() => setIsOpen(true)} className="relative flex items-center gap-3 bg-[#0a1219] border border-gray-800 p-1.5 rounded-full pr-5 active:scale-95 transition-all">
+      <button onClick={() => setIsOpen(true)} className="group relative flex items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--panel)] p-1.5 pr-5 shadow-[var(--soft-shadow)] transition-all active:scale-95 hover:border-[var(--line-strong)]">
         {hasNewMessage && (
-            <div className="absolute -top-1 -right-1 flex h-6 w-6 z-[100]">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75"></span>
-                <div className="relative inline-flex rounded-full h-6 w-6 bg-pink-600 border-2 border-[#0a1219] items-center justify-center text-[10px]">💬</div>
+          <div className="absolute -right-1 -top-1 z-[100] flex h-6 w-6">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pink-400 opacity-75" />
+            <div className="relative inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 text-white">
+              <ChatIcon size={12} />
             </div>
+          </div>
         )}
-        <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center font-black text-white text-sm overflow-hidden border-2 border-white/10 shadow-lg">
-          {currentUserEntry?.party_photo ? (
-            <Image fill src={`${STORAGE_URL}${currentUserEntry.party_photo}?t=${photoVersion}`} alt="" sizes="2.5rem" className="object-cover" />
-          ) : <span>🏆</span>}
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-500/20 bg-blue-500/10 text-[var(--blue)] shadow-lg">
+          <TrophyIcon size={18} />
         </div>
         <div className="flex flex-col items-start leading-none">
-          <span className="text-[8px] font-black text-blue-500 uppercase tracking-widest mb-1">RANKING</span>
-          <span className="text-white font-black text-[10px] uppercase italic tracking-tighter">{currentUserEntry?.username || `Sto #${currentTableId}`}</span>
+          <span className="mb-1 text-sm font-medium text-[var(--blue)]">Ranking</span>
+          <span className="max-w-[140px] truncate text-base font-semibold text-[var(--text)] group-hover:text-[var(--blue)]">
+            {triggerLabel}
+          </span>
         </div>
       </button>
 
-      {mounted && createPortal(ModalContent, document.body)}
+      {mounted && createPortal(modalContent, document.body)}
     </>
   );
 }

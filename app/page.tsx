@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { supabase } from '../utils/supabase/client'; 
+import { supabase } from '../utils/supabase/client';
 import { CartProvider } from '../context/CartContext';
 import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
+import ThemeToggle from '../components/ThemeToggle';
+import { HandIcon, MapPinIcon } from '../components/ui-icons';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
 import type { HottestStat, Product } from '../utils/types';
@@ -14,7 +16,7 @@ const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 export default function Home() {
   return (
-    <Suspense fallback={<div className="p-8 text-center bg-[#0a1219] h-screen text-white flex items-center justify-center font-black uppercase italic">Učitavanje...</div>}>
+    <Suspense fallback={<div className="flex h-screen items-center justify-center p-8 text-center text-base font-semibold italic text-[var(--text)]">Ucitavanje...</div>}>
       <RestaurantContent />
     </Suspense>
   );
@@ -78,9 +80,9 @@ function RestaurantContent() {
 
       const currentUuid = urlUuid || storedUuid;
 
-      if (!currentUuid) { 
-        setHasCheckedSession(true); 
-        return; 
+      if (!currentUuid) {
+        setHasCheckedSession(true);
+        return;
       }
 
       if (urlUuid) {
@@ -88,7 +90,6 @@ function RestaurantContent() {
         window.history.replaceState({}, '', window.location.pathname);
       }
 
-      // Read token AFTER any potential removeItem above
       const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       const { data: contextData, error: contextError } = await supabase.functions.invoke('table-context', {
         body: { tableSessionToken: existingToken, tableUuid: currentUuid },
@@ -109,31 +110,32 @@ function RestaurantContent() {
       setHasCheckedSession(true);
     };
 
-    initSession();
+    void initSession();
   }, [searchParams]);
 
   useEffect(() => {
     if (!realTableId) return;
 
-    const channel = supabase
-      .channel(`table-status-${realTableId}`)
-      .on('postgres_changes', 
-        { 
-          event: 'UPDATE', 
-          schema: 'public', 
-          table: 'Table', 
-          filter: `idTable=eq.${realTableId}` 
-        }, 
-        (payload) => {
-          if (payload.new && typeof payload.new.waiterCall !== 'undefined') {
-            setIsWaiterCalled(payload.new.waiterCall);
-          }
-        }
-      )
-      .subscribe();
+    const syncTableStatus = async () => {
+      const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
+      if (!currentUuid) return;
+
+      const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      const { data, error } = await supabase.functions.invoke('table-context', {
+        body: { tableSessionToken: existingToken, tableUuid: currentUuid },
+      });
+
+      if (!error && data?.table && String(data.table.idTable) === String(realTableId)) {
+        setIsWaiterCalled(Boolean(data.table.waiterCall));
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void syncTableStatus();
+    }, 10000);
 
     return () => {
-      supabase.removeChannel(channel);
+      window.clearInterval(interval);
     };
   }, [realTableId]);
 
@@ -147,7 +149,7 @@ function RestaurantContent() {
       body: { tableUuid: currentUuid, pin },
     });
 
-    setPin(""); // Clear PIN immediately — never retain it in state
+    setPin("");
 
     try {
       if (!error && data?.tableSessionToken && data?.table) {
@@ -157,92 +159,84 @@ function RestaurantContent() {
         setIsAuthenticated(true);
         await fetchProductsWithCategories();
       } else {
-        setPinError("Pogrešan PIN!");
+        setPinError("Pogresan PIN!");
       }
     } finally {
       setIsVerifying(false);
     }
   };
 
-  if (!hasCheckedSession) return <div className="h-screen bg-[#0a1219] flex items-center justify-center text-white font-black italic uppercase tracking-widest animate-pulse">Insomnia...</div>;
+  if (!hasCheckedSession) {
+    return <div className="flex h-screen items-center justify-center text-base font-semibold italic text-[var(--text)] animate-pulse">Insomnia...</div>;
+  }
 
   const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem(STORAGE_TABLE_UUID) : null;
   if (!currentUuid && !searchParams.get('table')) return <NoTableScreen />;
 
-  if (!isAuthenticated) return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} pinError={pinError} />;
+  if (!isAuthenticated) {
+    return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} pinError={pinError} />;
+  }
 
   return (
-    <CartProvider> 
-      <div className="min-h-screen bg-[#0a1219] text-white">
-        
-        {/* HEADER */}
-        <header className="bg-[#111c26]/80 backdrop-blur-2xl border-b border-gray-800/50 sticky top-0 z-40 px-4 py-3">
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            
-            {/* LEVO: LEADERBOARD */}
+    <CartProvider>
+      <div className="min-h-screen text-[var(--text)]">
+        <header className="sticky top-0 z-40 px-4 py-4 md:px-6">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-[2rem] border border-[var(--line)] bg-[var(--panel)] px-4 py-4 shadow-[var(--soft-shadow)] backdrop-blur-2xl md:px-6">
             <Leaderboard currentTableId={realTableId || ""} />
 
-            {/* DESNO: STO INFO & WAITER CALL BUTTON */}
-            <div className="flex items-center gap-4">
-              
-              <div className="flex flex-col items-end">
-                <span className="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-0.5 self-center">
-                  Aktivni
-                </span>
-                <div className="bg-blue-600/10 border border-blue-500/30 px-4 py-1.5 rounded-xl">
-                  <span className="text-xs md:text-sm font-black uppercase italic tracking-tighter text-blue-500">
-                    Sto #{realTableId}
-                  </span>
-                </div>
-              </div>
-
-              <button 
+            <div className="flex items-center gap-3 md:gap-4">
+              <button
                 onClick={toggleWaiterCall}
                 disabled={isTogglingWaiter}
-                className={`flex flex-col items-center justify-center w-14 h-14 rounded-full border transition-all duration-500 shadow-2xl active:scale-90 ${
-                  !isWaiterCalled 
-                  ? "bg-green-500/20 border-green-500/50 shadow-[0_0_20px_rgba(34,197,94,0.3)] animate-pulse" 
-                  : "bg-white/5 border-white/10 opacity-30 grayscale"
+                className={`flex h-14 w-14 flex-col items-center justify-center rounded-[1.4rem] border shadow-[var(--soft-shadow)] transition-all duration-500 active:scale-95 ${
+                  !isWaiterCalled
+                    ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-500"
+                    : "border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)]"
                 } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
               >
-                <span className={`text-xl transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`}>✋</span>
-                <span className="text-[6px] font-black uppercase tracking-tighter text-white mt-1 text-center leading-[0.8] px-1">
-                  {isWaiterCalled ? "STIŽE..." : "POZOVI"}
+                <HandIcon size={18} className={`transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`} />
+                <span className="mt-1 px-1 text-center text-sm font-medium">
+                  {isWaiterCalled ? "Stize" : "Pozovi"}
                 </span>
               </button>
 
+              <ThemeToggle />
             </div>
           </div>
         </header>
 
-        <main className="max-w-7xl mx-auto p-4 md:p-8">
-          <div className="flex flex-col lg:flex-row gap-8 relative">
-            <section className="flex-1 order-2 lg:order-1 relative z-0">
+        <main className="mx-auto max-w-7xl px-4 pb-28 pt-2 md:px-6 md:pb-12">
+
+          <div className="relative flex flex-col gap-8 lg:flex-row">
+            <section className="relative order-2 flex-1 lg:order-1">
               <Menu products={products} hottestStats={hottestStats} />
             </section>
 
-            <aside className="w-full lg:w-96 order-1 lg:order-2 relative z-10">
+            <aside className="relative z-10 order-1 w-full lg:order-2 lg:w-96">
               <div className="sticky top-28">
                 <Cart tableId={realTableId} />
               </div>
             </aside>
           </div>
         </main>
-        
+
         <div className="h-20 lg:hidden"></div>
       </div>
     </CartProvider>
   );
 }
 
-function NoTableScreen() { 
+function NoTableScreen() {
   return (
-    <div className="h-screen bg-[#0a1219] flex flex-col items-center justify-center p-6 text-white text-center gap-6">
-      <div className="w-24 h-24 bg-blue-600 rounded-full flex items-center justify-center text-4xl animate-bounce shadow-[0_0_50px_rgba(37,99,235,0.4)]">📍</div>
-      <h1 className="text-3xl font-black uppercase italic tracking-tighter">Skenirajte QR kod</h1>
-      <p className="text-gray-500 text-xs font-black uppercase tracking-[0.2em]">Pristup meniju je omogućen samo u lokalu.</p>
+    <div className="flex h-screen flex-col items-center justify-center gap-6 p-6 text-center text-[var(--text)]">
+      <ThemeToggle />
+      <div className="flex h-24 w-24 items-center justify-center rounded-[2rem] border border-blue-500/20 bg-[var(--surface-glow)] text-[var(--blue)] shadow-[var(--soft-shadow)]">
+        <MapPinIcon size={34} />
+      </div>
+      <h1 className="text-3xl font-semibold italic tracking-tight">Skenirajte QR kod</h1>
+      <p className="text-base font-medium text-[var(--text-soft)]">Pristup meniju je omogucen samo preko stola.</p>
     </div>
-  ); 
+  );
 }
 
 type LoginScreenProps = {
@@ -254,39 +248,54 @@ type LoginScreenProps = {
   tableId: string;
 };
 
-function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError }: LoginScreenProps) { 
+function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError }: LoginScreenProps) {
   return (
-    <div className="h-screen bg-[#0a1219] flex items-center justify-center p-4 overflow-hidden">
-       <div className="w-full max-w-sm bg-[#111c26] border border-gray-800 p-10 rounded-[3rem] shadow-2xl relative">
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-1 bg-blue-600 rounded-full" />
-          <h2 className="text-white text-3xl font-black uppercase italic tracking-tighter mb-2 text-center">Unesite PIN</h2>
-          <p className="text-blue-500 font-black mb-10 uppercase tracking-widest text-[10px] text-center opacity-70">Sto #{tableId}</p>
-          
-          <input 
-            type="tel" 
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-            className={`w-full bg-[#0a1219] border-2 rounded-3xl p-5 text-center text-3xl font-black text-white outline-none transition-all mb-3 shadow-inner ${pinError ? 'border-red-500 focus:border-red-500' : 'border-gray-800 focus:border-blue-500'}`}
-            placeholder="0000"
-            maxLength={4}
-          />
+    <div className="relative flex h-screen items-center justify-center overflow-hidden p-4">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
+      <div className="w-full max-w-md rounded-[2.4rem] border border-[var(--line)] bg-[var(--surface-glow)] p-8 shadow-[var(--soft-shadow)] md:p-10">
+        <div className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-[var(--text-soft)]">Insomnia Access</p>
+            <h2 className="mt-3 text-3xl font-semibold italic tracking-tight text-[var(--text)]">Unesite PIN</h2>
+          </div>
+          <div className="rounded-[1.3rem] border border-blue-500/20 bg-blue-500/10 px-4 py-3 text-right">
+            <span className="block text-sm font-medium text-[var(--text-soft)]">Sto</span>
+            <span className="mt-1 block text-base font-semibold italic text-[var(--blue)]">#{tableId}</span>
+          </div>
+        </div>
 
-          {pinError && (
-            <p className="text-red-500 text-[11px] font-black uppercase tracking-widest text-center mb-5 animate-in fade-in">
-              {pinError}
-            </p>
-          )}
-          {!pinError && <div className="mb-5" />}
-          
-          <button 
-            onClick={handleLogin}
-            disabled={isVerifying}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-5 rounded-3xl uppercase tracking-widest transition-all active:scale-95 disabled:opacity-50 shadow-lg shadow-blue-600/20"
-          >
-            {isVerifying ? "Verifikacija..." : "Pristupi Sistemu"}
-          </button>
-       </div>
+        <input
+          type="tel"
+          value={pin}
+          onChange={(e) => setPin(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
+          className={`mb-3 w-full rounded-[1.8rem] border bg-[var(--panel-2)] p-5 text-center text-3xl font-black text-[var(--text)] outline-none shadow-inner transition-all ${pinError ? 'border-red-500 focus:border-red-500' : 'border-[var(--line)] focus:border-blue-500'}`}
+          placeholder="0000"
+          maxLength={4}
+        />
+
+        {pinError && (
+          <p className="mb-5 animate-in fade-in text-center text-base font-medium text-red-500">
+            {pinError}
+          </p>
+        )}
+        {!pinError && <div className="mb-5" />}
+
+        <button
+          onClick={handleLogin}
+          disabled={isVerifying}
+          className="w-full rounded-[1.8rem] bg-[var(--blue)] py-5 text-base font-semibold text-white shadow-lg shadow-blue-600/20 transition-all active:scale-95 disabled:opacity-50 hover:bg-blue-700"
+        >
+          {isVerifying ? "Verifikacija..." : "Pristupi sistemu"}
+        </button>
+
+        <div className="mt-6 rounded-[1.4rem] border border-[var(--line)] bg-[var(--panel)] px-4 py-4">
+          <p className="text-sm font-medium text-[var(--text-soft)]">Minimal mode</p>
+          <p className="mt-2 text-base font-medium text-[var(--text)]">Jedan PIN. Jedan sto. Brz ulaz u meni, poruke i porucivanje.</p>
+        </div>
+      </div>
     </div>
-  ); 
+  );
 }

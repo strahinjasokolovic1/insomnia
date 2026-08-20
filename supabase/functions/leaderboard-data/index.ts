@@ -3,18 +3,19 @@ import {
   readJson,
   requireTableSession,
 } from "../_shared/request.ts";
+import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
-type OrderItemRow = {
+type OrderItemPriceRow = {
+  quantity?: number | string | null;
   Product?: {
-    price?: number;
+    price?: number | string | null;
   } | null;
-  quantity?: number;
 };
 
 type OrderRow = {
-  Item?: OrderItemRow[] | null;
   idTable: number;
+  Item?: OrderItemPriceRow[] | null;
 };
 
 type TableRow = {
@@ -25,10 +26,20 @@ type TableRow = {
 };
 
 type GiftMessageRow = {
+  idOrder: number;
+  idTable: number;
   orderKind?: string | null;
-  recipientTableId?: number | null;
+  orderTime: string;
   specialRequests?: string | null;
   status: number;
+};
+
+type GiftItemRow = {
+  idOrder: number;
+  quantity: number | string | null;
+  product: {
+    productName: string | null;
+  } | null;
 };
 
 type LeaderboardRequest = {
@@ -44,6 +55,13 @@ Deno.serve(async (request) => {
     const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
     const tableUuid = session.tableUuid!;
+    const rateLimitError = await enforceTableRateLimit({
+      action: "leaderboard_data",
+      limit: 30,
+      tableUuid,
+      windowSeconds: 60,
+    });
+    if (rateLimitError) return rateLimitError;
 
     const supabase = createAdminClient();
     const { data: currentTable, error: currentTableError } = await supabase
@@ -56,13 +74,12 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
-    const [{ data: orders, error: ordersError }, {
-      data: tableDetails,
-      error: tableError,
-    }, {
-      data: messages,
-      error: messagesError,
-    }] = await Promise.all([
+    const [
+      { data: orders, error: ordersError },
+      { data: tableDetails, error: tableError },
+      { data: messages, error: messagesError },
+      { data: messageItems, error: messageItemsError },
+    ] = await Promise.all([
       supabase
         .from("Orders")
         .select("idTable, Item (quantity, Product (price))"),
@@ -71,29 +88,53 @@ Deno.serve(async (request) => {
         .select("idTable, username, description, party_photo"),
       supabase
         .from("Orders")
-        .select(
-          "idOrder, orderKind, recipientTableId, specialRequests, orderTime, status, senderTable:Table!idTable (idTable, username), orderItems:Item!idOrder (quantity, product:Product!idProduct (productName))",
-        )
+        .select("idOrder, idTable, orderKind, specialRequests, orderTime, status")
+        .gt("status", 1000)
         .order("orderTime", { ascending: false }),
+      supabase
+        .from("Item")
+        .select("idOrder, quantity, product:Product!idProduct (productName)"),
     ]);
 
-    if (ordersError || tableError || messagesError) {
+    if (ordersError || tableError || messagesError || messageItemsError) {
       return jsonResponse(
         {
           error: ordersError?.message ?? tableError?.message ??
-            messagesError?.message ?? "Unable to load leaderboard.",
+            messagesError?.message ?? messageItemsError?.message ??
+            "Unable to load leaderboard.",
         },
         { status: 500 },
       );
     }
 
-    const spendingMap = ((orders ?? []) as OrderRow[]).reduce((acc: Record<number, number>, order) => {
-      const orderTotal = (order.Item ?? []).reduce((sum: number, item) => {
-        return sum + (Number(item.Product?.price ?? 0) * Number(item.quantity ?? 0));
-      }, 0);
-      acc[Number(order.idTable)] = (acc[Number(order.idTable)] ?? 0) + orderTotal;
-      return acc;
-    }, {});
+    const tablesById = new Map(
+      ((tableDetails ?? []) as TableRow[]).map((table) => [
+        Number(table.idTable),
+        table,
+      ]),
+    );
+
+    const itemsByOrderId = ((messageItems ?? []) as GiftItemRow[]).reduce(
+      (acc: Record<number, GiftItemRow[]>, item) => {
+        const orderId = Number(item.idOrder);
+        if (!acc[orderId]) acc[orderId] = [];
+        acc[orderId].push(item);
+        return acc;
+      },
+      {},
+    );
+
+    const spendingMap = ((orders ?? []) as OrderRow[]).reduce(
+      (acc: Record<number, number>, order) => {
+        const orderTotal = (order.Item ?? []).reduce((sum: number, item) => {
+          return sum +
+            (Number(item.Product?.price ?? 0) * Number(item.quantity ?? 0));
+        }, 0);
+        acc[Number(order.idTable)] = (acc[Number(order.idTable)] ?? 0) + orderTotal;
+        return acc;
+      },
+      {},
+    );
 
     const leaderboard = ((tableDetails ?? []) as TableRow[])
       .map((table) => ({
@@ -106,10 +147,26 @@ Deno.serve(async (request) => {
       .sort((left, right) => right.total_spent - left.total_spent)
       .map((entry, index) => ({ ...entry, rank: index + 1 }));
 
-    const filteredMessages = ((messages ?? []) as GiftMessageRow[]).filter((message) =>
-      message.recipientTableId === Number(currentTable.idTable) ||
-      (message.status > 1000 && (message.status % 1000) === Number(currentTable.idTable))
-    );
+    const filteredMessages = ((messages ?? []) as GiftMessageRow[])
+      .filter((message) =>
+        message.status > 1000 &&
+        (message.status % 100) === Number(currentTable.idTable)
+      )
+      .map((message) => ({
+        ...message,
+        senderTable: tablesById.get(Number(message.idTable))
+          ? {
+            idTable: Number(message.idTable),
+            username: tablesById.get(Number(message.idTable))?.username ?? null,
+          }
+          : null,
+        orderItems: (itemsByOrderId[Number(message.idOrder)] ?? []).map((item) => ({
+          quantity: Number(item.quantity ?? 0),
+          product: item.product
+            ? { productName: item.product.productName ?? null }
+            : null,
+        })),
+      }));
 
     return jsonResponse({
       leaderboard,

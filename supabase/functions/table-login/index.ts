@@ -4,6 +4,7 @@ import {
   createAdminClient,
   getTableSessionSecret,
 } from "../_shared/supabase.ts";
+import { getSourceKey } from "../_shared/source-key.ts";
 import { createTableSessionToken } from "../_shared/table-session.ts";
 
 type TableLoginRequest = {
@@ -15,22 +16,12 @@ const MAX_ATTEMPTS = 10;
 const MAX_ATTEMPTS_PER_TABLE = 30;
 const WINDOW_SECONDS = 300; // 5 minutes
 
-async function sha256(input: string) {
-  const bytes = new TextEncoder().encode(input);
+async function hashPin(pin: string) {
+  const bytes = new TextEncoder().encode(pin.trim());
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest))
     .map((value) => value.toString(16).padStart(2, "0"))
     .join("");
-}
-
-async function getSourceKey(request: Request) {
-  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  const connectingIp = request.headers.get("cf-connecting-ip")?.trim();
-  const userAgent = request.headers.get("user-agent")?.trim() ?? "unknown";
-  const ip = forwardedFor || realIp || connectingIp || "unknown";
-
-  return await sha256(`${ip}|${userAgent}`);
 }
 
 Deno.serve(async (request) => {
@@ -87,7 +78,7 @@ Deno.serve(async (request) => {
 
     const { data, error } = await supabase
       .from("Table")
-      .select("idTable, pin, waiterCall")
+      .select("idTable, pin_hash, waiterCall")
       .eq("uuid", tableUuid)
       .single();
 
@@ -95,7 +86,8 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
-    const pinValid = String(data.pin).trim() === String(pin).trim();
+    const submittedPinHash = await hashPin(pin);
+    const pinValid = Boolean(data.pin_hash) && data.pin_hash === submittedPinHash;
 
     // Record the attempt
     await supabase.from("login_attempts").insert({
