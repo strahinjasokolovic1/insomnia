@@ -171,18 +171,16 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   }, [activeView, currentTableId, isOpen]);
 
   useEffect(() => {
-    if (!currentTableId) return;
+    if (!currentTableId || !isOpen) return;
 
-    queueMicrotask(() => {
-      void fetchLeaderboard();
-    });
+    void fetchLeaderboard();
 
     const interval = window.setInterval(() => {
       void fetchLeaderboard();
     }, 10000);
 
     return () => window.clearInterval(interval);
-  }, [currentTableId, fetchLeaderboard]);
+  }, [currentTableId, fetchLeaderboard, isOpen]);
 
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     setIsCameraLoading(true);
