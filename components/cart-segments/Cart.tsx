@@ -130,9 +130,9 @@ export default function Cart({ tableId }: { tableId: string | null }) {
       onDragEnd={onDragEnd}
       initial={false}
       animate={{ height: podesiVisinuKorpe() }}
-      style={{ maxHeight: '68vh' }}
+      style={{ maxHeight: 'calc(68vh - env(safe-area-inset-bottom, 0px))' }}
       transition={{ type: "spring", stiffness: 320, damping: 28, mass: 0.8 }}
-      className="fixed bottom-0 left-0 right-0 z-[100] flex flex-col rounded-t-[2rem] border-t border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_-24px_80px_rgba(0,0,0,0.22)] backdrop-blur-2xl touch-none lg:left-auto lg:right-0 lg:w-full"
+      className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] flex flex-col overflow-hidden rounded-[2rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl touch-none lg:left-auto lg:right-4 lg:w-full"
     >
       <div
         className="flex w-full shrink-0 cursor-grab flex-col items-center py-3 active:cursor-grabbing"

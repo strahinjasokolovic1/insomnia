@@ -205,7 +205,7 @@ function RestaurantContent() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 pb-28 pt-2 md:px-6 md:pb-12">
+        <main className="mx-auto max-w-7xl px-4 pb-32 pt-2 md:px-6 md:pb-12">
 
           <div className="relative flex flex-col gap-8 lg:flex-row">
             <section className="relative order-2 flex-1 lg:order-1">
