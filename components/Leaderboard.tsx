@@ -76,6 +76,9 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   const storageUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
   const currentTableEntry = data.find((entry) => isSameTable(entry.idTable, currentTableId)) ?? null;
   const triggerLabel = currentTableEntry?.username?.trim() || (currentTableId ? `Sto #${currentTableId}` : 'Leaderboard');
+  const triggerPhoto = currentTableEntry?.party_photo
+    ? `${storageUrl}${currentTableEntry.party_photo}?t=${photoVersion}`
+    : null;
   const viewingOwnTable = Boolean(selectedEntry && isSameTable(selectedEntry.idTable, currentTableId));
   const rankedEntries = data
     .filter((entry) => !selectedEntry || entry.idTable !== selectedEntry.idTable)
@@ -171,13 +174,13 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   }, [activeView, currentTableId, isOpen]);
 
   useEffect(() => {
-    if (!currentTableId || !isOpen) return;
+    if (!currentTableId) return;
 
     void fetchLeaderboard();
 
     const interval = window.setInterval(() => {
       void fetchLeaderboard();
-    }, 10000);
+    }, isOpen ? 10000 : 30000);
 
     return () => window.clearInterval(interval);
   }, [currentTableId, fetchLeaderboard, isOpen]);
@@ -471,7 +474,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
           ) : selectedEntry ? (
             <div className="no-scrollbar flex-1 overflow-y-auto px-5 pb-10">
               <div className="flex flex-col items-center">
-                <div className="relative mb-5 h-36 w-36 sm:h-44 sm:w-44">
+                <div className="relative mb-5 h-52 w-52 sm:h-64 sm:w-64">
                   <div className="relative h-full w-full overflow-hidden rounded-[2.4rem] border border-[var(--line)] bg-[var(--panel)] shadow-[var(--soft-shadow)]">
                     {photoSrc(selectedEntry) ? (
                       <Image
@@ -479,12 +482,12 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                         fill
                         src={photoSrc(selectedEntry) as string}
                         alt=""
-                        sizes="(max-width: 640px) 9rem, 11rem"
+                        sizes="(max-width: 640px) 13rem, 16rem"
                         className="object-cover"
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-[var(--text-soft)] opacity-25">
-                        <CameraIcon size={42} />
+                        <CameraIcon size={56} />
                       </div>
                     )}
                   </div>
@@ -599,34 +602,34 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   return (
     <>
-      <button type="button" onClick={openLeaderboard} className="group relative flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] p-1 pr-3 shadow-[var(--soft-shadow)] transition-all active:scale-95 hover:border-[var(--line-strong)]">
+      <button type="button" onClick={openLeaderboard} className="group relative flex items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--panel)] p-1.5 pr-5 shadow-[var(--soft-shadow)] backdrop-blur-2xl transition-all active:scale-95 hover:border-[var(--line-strong)]">
         {hasNewMessage && (
-          <div className="absolute -right-0.5 -top-0.5 z-[100] flex h-4 w-4">
+          <div className="absolute -right-0.5 -top-0.5 z-[100] flex h-5 w-5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pink-400 opacity-75" />
-            <div className="relative inline-flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 text-white">
-              <ChatIcon size={8} />
+            <div className="relative inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 text-white">
+              <ChatIcon size={10} />
             </div>
           </div>
         )}
-        <div className="relative h-8 w-8 overflow-hidden rounded-full border border-blue-500/20 bg-blue-500/10 text-[var(--blue)] shadow-lg">
-          {currentTableEntry?.party_photo ? (
+        <div className="relative h-12 w-12 overflow-hidden rounded-full border border-blue-500/20 bg-blue-500/10 text-[var(--blue)] shadow-lg">
+          {triggerPhoto ? (
             <Image
-              key={currentTableEntry.party_photo}
+              key={currentTableEntry?.party_photo}
               fill
-              src={`${storageUrl}${currentTableEntry.party_photo}?t=${photoVersion}`}
+              src={triggerPhoto}
               alt=""
-              sizes="32px"
+              sizes="48px"
               className="object-cover"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center">
-              <TrophyIcon size={14} />
+              <TrophyIcon size={20} />
             </div>
           )}
         </div>
         <div className="flex flex-col items-start leading-none">
-          <span className="mb-0.5 text-[10px] font-medium text-[var(--blue)]">Ranking</span>
-          <span className="max-w-[120px] truncate text-xs font-semibold text-[var(--text)] group-hover:text-[var(--blue)]">
+          <span className="mb-1 text-xs font-medium text-[var(--blue)]">Ranking</span>
+          <span className="max-w-[140px] truncate text-sm font-semibold text-[var(--text)] group-hover:text-[var(--blue)]">
             {triggerLabel}
           </span>
         </div>

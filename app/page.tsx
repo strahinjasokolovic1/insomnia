@@ -194,12 +194,9 @@ function RestaurantContent() {
     <CartProvider>
       <div className="min-h-screen text-[var(--text)]">
         <header className="sticky top-0 z-40 px-3 py-2 md:px-6">
-          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] px-2 shadow-[var(--soft-shadow)] backdrop-blur-2xl md:px-3">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3">
             <Leaderboard currentTableId={realTableId || ""} />
-
-            <div className="flex items-center gap-3 md:gap-4">
-              <ThemeToggle />
-            </div>
+            <ThemeToggle />
           </div>
         </header>
 
