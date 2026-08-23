@@ -62,18 +62,22 @@ Deno.serve(async (request) => {
     const productIds = normalizedItems.map((item) => item.idProduct);
     const { data: existingProducts, error: productError } = await supabase
       .from("Product")
-      .select("idProduct")
+      .select("idProduct, available")
       .in("idProduct", productIds);
 
     if (productError) {
       return jsonResponse({ error: "Failed to validate products." }, { status: 500 });
     }
 
-    const validProductIds = new Set((existingProducts ?? []).map((p: { idProduct: number }) => p.idProduct));
-    const invalidIds = productIds.filter((id) => !validProductIds.has(id));
-    if (invalidIds.length > 0) {
+    const availableProductIds = new Set(
+      (existingProducts ?? [])
+        .filter((product: { available?: boolean }) => product.available === true)
+        .map((product: { idProduct: number }) => product.idProduct),
+    );
+    const unavailableIds = productIds.filter((id) => !availableProductIds.has(id));
+    if (unavailableIds.length > 0) {
       return jsonResponse(
-        { error: `Invalid product IDs: ${invalidIds.join(", ")}` },
+        { error: "Some products are no longer available." },
         { status: 400 },
       );
     }

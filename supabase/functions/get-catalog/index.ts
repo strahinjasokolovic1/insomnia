@@ -42,7 +42,8 @@ Deno.serve(async (request) => {
     const supabase = createAdminClient();
     const { data: products, error: productsError } = await supabase
       .from("Product")
-      .select("idProduct, productName, price, slika, ProductCategory:idProductCategoryFK (categoryName)");
+      .select("idProduct, productName, price, slika, ProductCategory:idProductCategoryFK (categoryName)")
+      .eq("available", true);
 
     if (productsError) {
       return internalErrorResponse();
@@ -123,8 +124,14 @@ Deno.serve(async (request) => {
       ).sort((left, right) => right.numOfOrders - left.numOfOrders);
     }
 
+    const availableProductIds = new Set(
+      ((products ?? []) as ProductRow[]).map((product) => Number(product.idProduct)),
+    );
+
     const hottestRanking = hottestStats
-      .filter((entry) => entry.numOfOrders > 0)
+      .filter((entry) =>
+        entry.numOfOrders > 0 && availableProductIds.has(entry.idProduct)
+      )
       .sort((left, right) => right.numOfOrders - left.numOfOrders)
       .slice(0, 8)
       .map((entry, index) => ({
