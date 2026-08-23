@@ -339,17 +339,17 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
             exit={{ opacity: 0 }}
             className="flex flex-1 flex-col overflow-hidden px-5 pt-3"
           >
-            <div className="mb-3 flex items-center gap-2">
-              <div className="relative flex min-w-0 flex-1 rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-1.5">
+            <div className="mb-3 flex justify-center">
+              <div className="relative flex w-fit rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('cart')}
-                className={`relative z-10 flex-1 rounded-[1.1rem] py-3 text-base font-semibold transition-colors ${activeTab === 'cart' ? "text-white" : "text-[var(--text-soft)]"}`}
+                className={`relative z-10 min-w-[6.5rem] rounded-xl px-4 py-1.5 text-sm font-semibold transition-colors ${activeTab === 'cart' ? "text-white" : "text-[var(--text-soft)]"}`}
               >
                 {activeTab === 'cart' && (
                   <motion.div
                     layoutId="activeTabBackground"
-                    className={`absolute inset-0 rounded-[1.1rem] shadow-lg ${accentBg}`}
+                    className={`absolute inset-0 rounded-xl shadow-lg ${accentBg}`}
                     transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                   />
                 )}
@@ -359,29 +359,21 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
               <button
                 type="button"
                 onClick={() => setActiveTab('history')}
-                className={`relative z-10 flex-1 rounded-[1.1rem] py-3 text-base font-semibold transition-colors ${activeTab === 'history' ? "text-white" : "text-[var(--text-soft)]"}`}
+                className={`relative z-10 min-w-[6.5rem] rounded-xl px-4 py-1.5 text-sm font-semibold transition-colors ${activeTab === 'history' ? "text-white" : "text-[var(--text-soft)]"}`}
               >
                 {activeTab === 'history' && (
                   <motion.div
                     layoutId="activeTabBackground"
-                    className={`absolute inset-0 rounded-[1.1rem] shadow-lg ${accentBg}`}
+                    className={`absolute inset-0 rounded-xl shadow-lg ${accentBg}`}
                     transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                   />
                 )}
                 <span className="relative z-20">Istorija</span>
               </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setCartOpen(false)}
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[1.2rem] border border-[var(--line)] bg-[var(--panel)] text-[var(--text)]"
-                aria-label="Zatvori korpu"
-              >
-                <XIcon size={16} />
-              </button>
             </div>
 
-            <div className="no-scrollbar flex-1 overflow-y-auto pb-4">
+            <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pb-4">
               {activeTab === 'cart' ? (
                 cart.length > 0 ? (
                   <div className="space-y-4">
@@ -438,9 +430,8 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
                     </motion.div>
                   </div>
                 ) : (
-                  <div className="flex h-44 flex-col items-center justify-center text-center">
-                    <p className="text-base font-medium text-[var(--text-soft)]">Korpa</p>
-                    <p className="mt-3 text-base font-medium text-[var(--text)]">Korpa je trenutno prazna.</p>
+                  <div className="flex min-h-full flex-1 items-center justify-center px-4 text-center">
+                    <p className="text-base font-medium text-[var(--text)]">Korpa je trenutno prazna.</p>
                   </div>
                 )
               ) : (
