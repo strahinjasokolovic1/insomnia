@@ -14,7 +14,7 @@ export default function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] shadow-[var(--soft-shadow)]">
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--panel)] text-[var(--muted)] shadow-[var(--soft-shadow)]">
         <span className="h-3 w-3 rounded-full bg-[var(--muted)]/50" />
       </div>
     );
@@ -26,13 +26,13 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="group flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--panel)] text-[var(--text)] shadow-[var(--soft-shadow)] transition-all hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:bg-[var(--panel-2)]"
+      className="group flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--panel)] text-[var(--text)] shadow-[var(--soft-shadow)] transition-all hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:bg-[var(--panel-2)]"
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
     >
       {isDark ? (
-        <SunIcon size={18} className="transition-transform group-hover:rotate-12" />
+        <SunIcon size={15} className="transition-transform group-hover:rotate-12" />
       ) : (
-        <MoonIcon size={18} className="transition-transform group-hover:-rotate-12" />
+        <MoonIcon size={15} className="transition-transform group-hover:-rotate-12" />
       )}
     </button>
   );

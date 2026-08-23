@@ -68,6 +68,16 @@ export function TrayIcon(props: IconProps) {
   );
 }
 
+export function CartIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M6 8h15l-1.4 8.2A2 2 0 0 1 17.62 18H9.2a2 2 0 0 1-1.97-1.64L5.2 6H3" />
+      <circle cx="9" cy="20.25" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="17" cy="20.25" r="1.1" fill="currentColor" stroke="none" />
+    </IconBase>
+  );
+}
+
 export function ArrowsHorizontalIcon(props: IconProps) {
   return (
     <IconBase {...props}>

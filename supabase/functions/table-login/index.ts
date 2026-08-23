@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import { readJson } from "../_shared/request.ts";
 import {
   createAdminClient,
@@ -113,10 +113,7 @@ Deno.serve(async (request) => {
       },
       tableSessionToken,
     });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

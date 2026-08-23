@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import {
   readJson,
   requireTableSession,
@@ -97,14 +97,7 @@ Deno.serve(async (request) => {
     ]);
 
     if (ordersError || tableError || messagesError || messageItemsError) {
-      return jsonResponse(
-        {
-          error: ordersError?.message ?? tableError?.message ??
-            messagesError?.message ?? messageItemsError?.message ??
-            "Unable to load leaderboard.",
-        },
-        { status: 500 },
-      );
+      return internalErrorResponse();
     }
 
     const tablesById = new Map(
@@ -145,9 +138,12 @@ Deno.serve(async (request) => {
         totalSpentForRanking: spendingMap[Number(table.idTable)] ?? 0,
       }))
       .sort((left, right) => right.totalSpentForRanking - left.totalSpentForRanking)
-      .map(({ totalSpentForRanking: _totalSpentForRanking, ...entry }, index) => ({
+      .map(({ totalSpentForRanking, ...entry }, index) => ({
         ...entry,
         rank: index + 1,
+        ...(Number(entry.idTable) === Number(currentTable.idTable)
+          ? { total_spent: totalSpentForRanking }
+          : {}),
       }));
 
     const filteredMessages = ((messages ?? []) as GiftMessageRow[])
@@ -156,7 +152,10 @@ Deno.serve(async (request) => {
         (message.status % 100) === Number(currentTable.idTable)
       )
       .map((message) => ({
-        ...message,
+        idOrder: message.idOrder,
+        orderKind: message.orderKind ?? null,
+        orderTime: message.orderTime,
+        specialRequests: message.specialRequests ?? "",
         senderTable: tablesById.get(Number(message.idTable))
           ? {
             idTable: Number(message.idTable),
@@ -175,10 +174,7 @@ Deno.serve(async (request) => {
       leaderboard,
       messages: filteredMessages,
     });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

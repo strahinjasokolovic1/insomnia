@@ -26,3 +26,7 @@ export function handleOptions(request: Request): Response | null {
 
   return null;
 }
+
+export function internalErrorResponse() {
+  return jsonResponse({ error: "Unexpected error." }, { status: 500 });
+}

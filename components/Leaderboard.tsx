@@ -15,6 +15,7 @@ interface LeaderboardEntry {
   username: string | null;
   description: string | null;
   party_photo: string | null;
+  total_spent?: number;
   rank?: number;
 }
 
@@ -23,8 +24,6 @@ interface Message {
   orderKind?: string | null;
   specialRequests: string;
   orderTime: string;
-  recipientTableId?: number | null;
-  status: number;
   senderTable: {
     idTable: number;
     username: string | null;
@@ -493,8 +492,11 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                   </button>
                 ) : (
                   <div className="w-full max-w-xs rounded-[3rem] border border-gray-800 bg-[#111c26] p-8 text-center">
-                    <p className="mb-2 text-sm font-medium text-gray-400">Tvoj rang</p>
-                    <p className="text-4xl font-black text-white">#{selectedEntry.rank}</p>
+                    <p className="mb-2 text-sm font-medium text-gray-400">Tvoj score</p>
+                    <p className="text-4xl font-black text-white">
+                      {(selectedEntry.total_spent ?? 0).toLocaleString()} <span className="text-sm text-blue-500">RSD</span>
+                    </p>
+                    <p className="mt-3 text-sm font-medium text-gray-400">Rang #{selectedEntry.rank}</p>
                   </div>
                 )}
               </div>
@@ -508,21 +510,34 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
   return (
     <>
-      <button onClick={() => setIsOpen(true)} className="group relative flex items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--panel)] p-1.5 pr-5 shadow-[var(--soft-shadow)] transition-all active:scale-95 hover:border-[var(--line-strong)]">
+      <button onClick={() => setIsOpen(true)} className="group relative flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] p-1 pr-3 shadow-[var(--soft-shadow)] transition-all active:scale-95 hover:border-[var(--line-strong)]">
         {hasNewMessage && (
-          <div className="absolute -right-1 -top-1 z-[100] flex h-6 w-6">
+          <div className="absolute -right-0.5 -top-0.5 z-[100] flex h-4 w-4">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pink-400 opacity-75" />
-            <div className="relative inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 text-white">
-              <ChatIcon size={12} />
+            <div className="relative inline-flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 text-white">
+              <ChatIcon size={8} />
             </div>
           </div>
         )}
-        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-500/20 bg-blue-500/10 text-[var(--blue)] shadow-lg">
-          <TrophyIcon size={18} />
+        <div className="relative h-8 w-8 overflow-hidden rounded-full border border-blue-500/20 bg-blue-500/10 text-[var(--blue)] shadow-lg">
+          {currentTableEntry?.party_photo ? (
+            <Image
+              key={currentTableEntry.party_photo}
+              fill
+              src={`${storageUrl}${currentTableEntry.party_photo}?t=${photoVersion}`}
+              alt=""
+              sizes="32px"
+              className="object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center">
+              <TrophyIcon size={14} />
+            </div>
+          )}
         </div>
         <div className="flex flex-col items-start leading-none">
-          <span className="mb-1 text-sm font-medium text-[var(--blue)]">Ranking</span>
-          <span className="max-w-[140px] truncate text-base font-semibold text-[var(--text)] group-hover:text-[var(--blue)]">
+          <span className="mb-0.5 text-[10px] font-medium text-[var(--blue)]">Ranking</span>
+          <span className="max-w-[120px] truncate text-xs font-semibold text-[var(--text)] group-hover:text-[var(--blue)]">
             {triggerLabel}
           </span>
         </div>

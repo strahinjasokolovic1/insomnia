@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import {
   readJson,
   requireTableSession,
@@ -65,14 +65,11 @@ Deno.serve(async (request) => {
       .eq("idTable", table.idTable);
 
     if (updateError) {
-      return jsonResponse({ error: updateError.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     return jsonResponse({ success: true });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

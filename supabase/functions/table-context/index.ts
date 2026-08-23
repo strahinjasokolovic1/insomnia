@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import { readJson } from "../_shared/request.ts";
 import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient, getTableSessionSecret } from "../_shared/supabase.ts";
@@ -59,10 +59,7 @@ Deno.serve(async (request) => {
         waiterCall: Boolean(data.waiterCall),
       },
     });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

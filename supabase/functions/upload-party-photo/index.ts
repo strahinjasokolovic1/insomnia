@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import {
   readJson,
   requireTableSession,
@@ -94,7 +94,7 @@ Deno.serve(async (request) => {
       });
 
     if (uploadError) {
-      return jsonResponse({ error: uploadError.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     const { error: updateError } = await supabase
@@ -103,14 +103,20 @@ Deno.serve(async (request) => {
       .eq("idTable", table.idTable);
 
     if (updateError) {
-      return jsonResponse({ error: updateError.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     return jsonResponse({ fileName });
   } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+    const clientErrors = [
+      "Invalid image payload.",
+      "Unsupported file type.",
+      "Image exceeds the 2MB upload limit.",
+    ];
+    if (error instanceof Error && clientErrors.includes(error.message)) {
+      return jsonResponse({ error: error.message }, { status: 400 });
+    }
+
+    return internalErrorResponse();
   }
 });

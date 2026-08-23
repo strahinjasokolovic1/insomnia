@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import {
   readJson,
   requireTableSession,
@@ -40,19 +40,18 @@ Deno.serve(async (request) => {
 
     const { data, error } = await supabase
       .from("Orders")
-      .select("idOrder, orderKind, orderTime, recipientTableId, specialRequests, status, Item (*, Product (*))")
+      .select(
+        "idOrder, orderKind, orderTime, recipientTableId, specialRequests, status, Item (idItem, idProduct, quantity, Product (idProduct, productName, price))",
+      )
       .eq("idTable", table.idTable)
       .order("orderTime", { ascending: false });
 
     if (error) {
-      return jsonResponse({ error: error.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     return jsonResponse({ orders: data ?? [] });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

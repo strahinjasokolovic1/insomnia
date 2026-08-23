@@ -7,7 +7,7 @@ import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 import ThemeToggle from '../components/ThemeToggle';
-import { HandIcon, MapPinIcon } from '../components/ui-icons';
+import { MapPinIcon } from '../components/ui-icons';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
 import type { HottestStat, Product } from '../utils/types';
@@ -180,26 +180,11 @@ function RestaurantContent() {
   return (
     <CartProvider>
       <div className="min-h-screen text-[var(--text)]">
-        <header className="sticky top-0 z-40 px-4 py-4 md:px-6">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-[2rem] border border-[var(--line)] bg-[var(--panel)] px-4 py-4 shadow-[var(--soft-shadow)] backdrop-blur-2xl md:px-6">
+        <header className="sticky top-0 z-40 px-3 py-2 md:px-6">
+          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] px-2 shadow-[var(--soft-shadow)] backdrop-blur-2xl md:px-3">
             <Leaderboard currentTableId={realTableId || ""} />
 
             <div className="flex items-center gap-3 md:gap-4">
-              <button
-                onClick={toggleWaiterCall}
-                disabled={isTogglingWaiter}
-                className={`flex h-14 w-14 flex-col items-center justify-center rounded-[1.4rem] border shadow-[var(--soft-shadow)] transition-all duration-500 active:scale-95 ${
-                  !isWaiterCalled
-                    ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-500"
-                    : "border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)]"
-                } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
-              >
-                <HandIcon size={18} className={`transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`} />
-                <span className="mt-1 px-1 text-center text-sm font-medium">
-                  {isWaiterCalled ? "Stize" : "Pozovi"}
-                </span>
-              </button>
-
               <ThemeToggle />
             </div>
           </div>
@@ -214,7 +199,12 @@ function RestaurantContent() {
 
             <aside className="relative z-10 order-1 w-full lg:order-2 lg:w-96">
               <div className="sticky top-28">
-                <Cart tableId={realTableId} />
+                <Cart
+                  tableId={realTableId}
+                  isWaiterCalled={isWaiterCalled}
+                  isTogglingWaiter={isTogglingWaiter}
+                  onToggleWaiter={toggleWaiterCall}
+                />
               </div>
             </aside>
           </div>

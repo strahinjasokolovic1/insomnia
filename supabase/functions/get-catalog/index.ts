@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import { enforceSourceRateLimit } from "../_shared/rate-limit.ts";
 import { getSourceKey } from "../_shared/source-key.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
@@ -14,7 +14,10 @@ type ProductRow = {
   ProductCategory?: {
     categoryName?: string | null;
   } | null;
-  [key: string]: unknown;
+  idProduct?: number | string;
+  price?: number | string | null;
+  productName?: string | null;
+  slika?: string | null;
 };
 
 type OrderItemAggregateRow = {
@@ -39,10 +42,10 @@ Deno.serve(async (request) => {
     const supabase = createAdminClient();
     const { data: products, error: productsError } = await supabase
       .from("Product")
-      .select("*, ProductCategory:idProductCategoryFK (categoryName)");
+      .select("idProduct, productName, price, slika, ProductCategory:idProductCategoryFK (categoryName)");
 
     if (productsError) {
-      return jsonResponse({ error: productsError.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     const now = new Date();
@@ -67,7 +70,7 @@ Deno.serve(async (request) => {
     const { data: hottestRows, error: hottestError } = await query;
 
     if (hottestError) {
-      return jsonResponse({ error: hottestError.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     let hottestStats = ((hottestRows ?? []) as ProductHistoryRow[]).reduce(
@@ -96,7 +99,7 @@ Deno.serve(async (request) => {
         .select("idProduct, quantity");
 
       if (orderItemsError) {
-        return jsonResponse({ error: orderItemsError.message }, { status: 500 });
+        return internalErrorResponse();
       }
 
       hottestStats = ((orderItems ?? []) as OrderItemAggregateRow[]).reduce(
@@ -120,17 +123,26 @@ Deno.serve(async (request) => {
       ).sort((left, right) => right.numOfOrders - left.numOfOrders);
     }
 
+    const hottestRanking = hottestStats
+      .filter((entry) => entry.numOfOrders > 0)
+      .sort((left, right) => right.numOfOrders - left.numOfOrders)
+      .slice(0, 8)
+      .map((entry, index) => ({
+        idProduct: entry.idProduct,
+        rank: index + 1,
+      }));
+
     return jsonResponse({
-      hottestStats,
+      hottestStats: hottestRanking,
       products: ((products ?? []) as ProductRow[]).map((product) => ({
-        ...product,
         category: product.ProductCategory?.categoryName ?? "Ostalo",
+        idProduct: Number(product.idProduct),
+        price: Number(product.price ?? 0),
+        productName: product.productName ?? "",
+        slika: product.slika ?? null,
       })),
     });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

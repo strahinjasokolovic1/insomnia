@@ -1,4 +1,4 @@
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import {
   readJson,
   requireTableSession,
@@ -133,10 +133,7 @@ Deno.serve(async (request) => {
       .single();
 
     if (orderError || !order) {
-      return jsonResponse(
-        { error: orderError?.message ?? "Failed to create order." },
-        { status: 500 },
-      );
+      return internalErrorResponse();
     }
 
     const itemsToInsert = normalizedItems.map((item) => ({
@@ -148,14 +145,11 @@ Deno.serve(async (request) => {
     const { error: itemsError } = await supabase.from("Item").insert(itemsToInsert);
 
     if (itemsError) {
-      return jsonResponse({ error: itemsError.message }, { status: 500 });
+      return internalErrorResponse();
     }
 
     return jsonResponse({ order });
-  } catch (error) {
-    return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unexpected error." },
-      { status: 500 },
-    );
+  } catch {
+    return internalErrorResponse();
   }
 });

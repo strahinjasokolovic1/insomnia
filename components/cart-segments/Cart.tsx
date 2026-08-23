@@ -4,14 +4,22 @@ import { supabase } from '../../utils/supabase/client';
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import OrderHistory from './OrderHistory';
-import { XIcon } from '../ui-icons';
+import { CartIcon, HandIcon, XIcon } from '../ui-icons';
 
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../../utils/storageKeys';
 import type { CartItem, OrderHistoryEntry, OrderHistoryItem } from '../../utils/types';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
+const COLLAPSED_HEIGHT = 56;
 
-export default function Cart({ tableId }: { tableId: string | null }) {
+type CartProps = {
+  tableId: string | null;
+  isWaiterCalled: boolean;
+  isTogglingWaiter: boolean;
+  onToggleWaiter: () => void;
+};
+
+export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter }: CartProps) {
   const { cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
   const [orderHistory, setOrderHistory] = useState<OrderHistoryEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -64,6 +72,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
 
     replaceCart(itemsToRepeat);
     setActiveTab('cart');
+    setIsOpen(true);
   };
 
   const handleCheckout = async () => {
@@ -114,96 +123,126 @@ export default function Cart({ tableId }: { tableId: string | null }) {
   };
 
   const podesiVisinuKorpe = () => {
-    if (!isOpen) return cart.length > 0 ? '108px' : '36px';
+    if (!isOpen) return `${COLLAPSED_HEIGHT}px`;
     return '68vh';
   };
 
+  const poslednjaPorudzbina = orderHistory[0] ?? null;
   const accentColor = giftingTo ? "text-pink-500" : "text-[var(--blue)]";
   const accentBg = giftingTo ? "bg-pink-600" : "bg-[var(--blue)]";
   const accentSoft = giftingTo ? "bg-pink-500/10 border-pink-500/20" : "bg-blue-500/10 border-blue-500/20";
 
   return (
+    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] flex items-end gap-2.5 lg:left-auto lg:right-4 lg:w-full">
     <motion.div
       drag="y"
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={0.2}
       onDragEnd={onDragEnd}
       initial={false}
+      layout
       animate={{ height: podesiVisinuKorpe() }}
       style={{ maxHeight: 'calc(68vh - env(safe-area-inset-bottom, 0px))' }}
       transition={{ type: "spring", stiffness: 320, damping: 28, mass: 0.8 }}
-      className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] flex flex-col overflow-hidden rounded-[2rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl touch-none lg:left-auto lg:right-4 lg:w-full"
+      className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl touch-none"
     >
-      <div
-        className="flex w-full shrink-0 cursor-grab flex-col items-center py-3 active:cursor-grabbing"
-        onClick={() => setCartOpen(!isOpen)}
-      >
-        <div className={`h-1.5 w-24 rounded-full transition-colors ${giftingTo ? "bg-pink-500" : "bg-white/85 dark:bg-white"}`} />
-      </div>
-
       <AnimatePresence mode="wait">
-        {!isOpen && cart.length > 0 && (
+        {!isOpen && (
           <motion.div
-            key="latest-view"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="flex h-full items-center px-5 pb-5"
+            key="collapsed-view"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex h-full cursor-pointer items-center px-2.5"
+            onClick={() => setCartOpen(true)}
           >
-            <div className={`flex w-full items-center justify-between rounded-[1.7rem] border p-3 shadow-[var(--soft-shadow)] ${accentSoft}`}>
-              <div className="ml-1 flex items-center gap-3">
+            {cart.length > 0 && poslednjaStavka ? (
+              <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteFromCart(poslednjaStavka.idProduct);
+                    }}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-red-500/10 text-[var(--red)]"
+                    aria-label="Ukloni stavku"
+                  >
+                    <XIcon size={14} />
+                  </button>
+                  <div className="min-w-0">
+                    <span className={`block text-[10px] font-medium leading-tight ${accentColor}`}>
+                      {giftingTo ? `Poklon za sto ${giftingTo}` : "Poslednje"}
+                    </span>
+                    <span className="block truncate text-xs font-black uppercase leading-tight text-[var(--text)]">
+                      {poslednjaStavka.productName}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex items-center rounded-xl border border-[var(--line)] bg-[var(--panel)] px-0.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFromCart(poslednjaStavka.idProduct);
+                      }}
+                      className="flex h-6 w-6 items-center justify-center text-base font-black text-[var(--red)]"
+                      aria-label="Smanji kolicinu"
+                    >
+                      -
+                    </button>
+                    <span className="min-w-[14px] text-center text-xs font-semibold text-[var(--text)]">
+                      {poslednjaStavka.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addToCart(poslednjaStavka);
+                      }}
+                      className={`flex h-6 w-6 items-center justify-center text-base font-black ${accentColor}`}
+                      aria-label="Povecaj kolicinu"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  <div className={`rounded-xl px-2.5 py-1.5 text-xs font-semibold text-white ${accentBg}`}>
+                    {ukupnaCena} <span className="text-[10px] opacity-70">RSD</span>
+                  </div>
+                </div>
+              </div>
+            ) : poslednjaPorudzbina ? (
+              <div className="flex w-full items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-[var(--blue)]">
+                    <CartIcon size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block text-[10px] font-medium leading-tight text-[var(--text-soft)]">Poslednja porudzbina</span>
+                    <span className="block truncate text-xs font-semibold leading-tight text-[var(--text)]">
+                      #{poslednjaPorudzbina.idOrder.toString().slice(-4)}
+                    </span>
+                  </div>
+                </div>
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (!poslednjaStavka) return;
-                    deleteFromCart(poslednjaStavka.idProduct);
+                    handleRepeatOrder(poslednjaPorudzbina.Item || []);
                   }}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500/10 text-[var(--red)]"
+                  className="shrink-0 rounded-xl bg-[var(--blue)] px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  <XIcon size={14} />
+                  Ponovi
                 </button>
-                <div className="flex flex-col">
-                  <span className={`text-sm font-medium ${accentColor}`}>
-                    {giftingTo ? `Poklon za sto ${giftingTo}` : "Poslednje"}
-                  </span>
-                  <span className="mt-1 max-w-[140px] truncate text-xs font-black uppercase text-[var(--text)]">
-                    {poslednjaStavka?.productName}
-                  </span>
-                </div>
               </div>
-
-              <div className="flex items-center gap-3">
-                <div className="flex items-center rounded-[1rem] border border-[var(--line)] bg-[var(--panel)] p-1">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!poslednjaStavka) return;
-                      removeFromCart(poslednjaStavka.idProduct);
-                    }}
-                    className="flex h-7 w-7 items-center justify-center text-lg font-black text-[var(--red)]"
-                  >
-                    -
-                  </button>
-                  <span className="min-w-[18px] text-center text-base font-semibold text-[var(--text)]">
-                    {poslednjaStavka?.quantity}
-                  </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!poslednjaStavka) return;
-                      addToCart(poslednjaStavka);
-                    }}
-                    className={`flex h-7 w-7 items-center justify-center text-lg font-black ${accentColor}`}
-                  >
-                    +
-                  </button>
-                </div>
-
-                <div className={`rounded-[1rem] px-4 py-3 text-base font-semibold text-white ${accentBg}`}>
-                  {ukupnaCena} <span className="text-sm opacity-70">RSD</span>
-                </div>
+            ) : (
+              <div className="flex w-full items-center justify-center text-[var(--text)]">
+                <CartIcon size={22} />
               </div>
-            </div>
+            )}
           </motion.div>
         )}
 
@@ -213,10 +252,12 @@ export default function Cart({ tableId }: { tableId: string | null }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex flex-1 flex-col overflow-hidden px-5"
+            className="flex flex-1 flex-col overflow-hidden px-5 pt-3"
           >
-            <div className="relative mb-3 flex w-full rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-1.5">
+            <div className="mb-3 flex items-center gap-2">
+              <div className="relative flex min-w-0 flex-1 rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-1.5">
               <button
+                type="button"
                 onClick={() => setActiveTab('cart')}
                 className={`relative z-10 flex-1 rounded-[1.1rem] py-3 text-base font-semibold transition-colors ${activeTab === 'cart' ? "text-white" : "text-[var(--text-soft)]"}`}
               >
@@ -231,6 +272,7 @@ export default function Cart({ tableId }: { tableId: string | null }) {
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('history')}
                 className={`relative z-10 flex-1 rounded-[1.1rem] py-3 text-base font-semibold transition-colors ${activeTab === 'history' ? "text-white" : "text-[var(--text-soft)]"}`}
               >
@@ -242,6 +284,15 @@ export default function Cart({ tableId }: { tableId: string | null }) {
                   />
                 )}
                 <span className="relative z-20">Istorija</span>
+              </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCartOpen(false)}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[1.2rem] border border-[var(--line)] bg-[var(--panel)] text-[var(--text)]"
+                aria-label="Zatvori korpu"
+              >
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -315,5 +366,32 @@ export default function Cart({ tableId }: { tableId: string | null }) {
         )}
       </AnimatePresence>
     </motion.div>
+
+      <AnimatePresence>
+        {!isOpen && (
+          <motion.button
+            key="waiter-call"
+            type="button"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            transition={{ duration: 0.18 }}
+            onClick={onToggleWaiter}
+            disabled={isTogglingWaiter}
+            aria-label={isWaiterCalled ? "Konobar je pozvan" : "Pozovi konobara"}
+            className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[1.5rem] border shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl transition-colors duration-500 active:scale-95 ${
+              !isWaiterCalled
+                ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-500"
+                : "border-[var(--line)] bg-[var(--surface-glow)] text-[var(--text)]"
+            } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
+          >
+            <HandIcon size={16} className={`transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`} />
+            <span className="mt-0.5 px-1 text-center text-[10px] font-medium">
+              {isWaiterCalled ? "Stize" : "Pozovi"}
+            </span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

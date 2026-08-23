@@ -8,7 +8,7 @@ export type Product = {
 
 export type HottestStat = {
   idProduct: number;
-  numOfOrders: number;
+  rank: number;
 };
 
 export type CartItem = {

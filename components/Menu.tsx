@@ -50,10 +50,10 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
       return filtered
         .map((product) => {
           const stats = hottestStats.find((entry) => Number(entry.idProduct) === Number(product.idProduct));
-          return { ...product, hottestCount: stats ? stats.numOfOrders : 0 };
+          return { ...product, hottestRank: stats ? stats.rank : Number.POSITIVE_INFINITY };
         })
-        .filter((product) => product.hottestCount > 0)
-        .sort((left, right) => right.hottestCount - left.hottestCount)
+        .filter((product) => Number.isFinite(product.hottestRank))
+        .sort((left, right) => left.hottestRank - right.hottestRank)
         .slice(0, 8);
     }
 
