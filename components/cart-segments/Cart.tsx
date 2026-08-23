@@ -11,6 +11,8 @@ import type { CartItem, OrderHistoryEntry, OrderHistoryItem } from '../../utils/
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 const COLLAPSED_HEIGHT = 56;
+const WAITER_SIZE = 56;
+const DOCK_GAP = 10;
 
 type CartProps = {
   tableId: string | null;
@@ -59,6 +61,43 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
     }
     return () => window.removeEventListener('gifting-changed', checkGifting);
   }, [fetchOrderHistory, tableId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const scrollY = window.scrollY;
+    const previous = {
+      overflow: document.body.style.overflow,
+      position: document.body.style.position,
+      top: document.body.style.top,
+      left: document.body.style.left,
+      right: document.body.style.right,
+      width: document.body.style.width,
+      htmlOverflow: document.documentElement.style.overflow,
+      overscroll: document.documentElement.style.overscrollBehavior,
+    };
+
+    document.body.style.overflow = "hidden";
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.left = "0";
+    document.body.style.right = "0";
+    document.body.style.width = "100%";
+    document.documentElement.style.overflow = "hidden";
+    document.documentElement.style.overscrollBehavior = "none";
+
+    return () => {
+      document.body.style.overflow = previous.overflow;
+      document.body.style.position = previous.position;
+      document.body.style.top = previous.top;
+      document.body.style.left = previous.left;
+      document.body.style.right = previous.right;
+      document.body.style.width = previous.width;
+      document.documentElement.style.overflow = previous.htmlOverflow;
+      document.documentElement.style.overscrollBehavior = previous.overscroll;
+      window.scrollTo(0, scrollY);
+    };
+  }, [isOpen]);
 
   const handleRepeatOrder = (orderItems: OrderHistoryItem[]) => {
     const itemsToRepeat = orderItems
@@ -123,8 +162,9 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   };
 
   const podesiVisinuKorpe = () => {
-    if (!isOpen) return `${COLLAPSED_HEIGHT}px`;
-    return '68vh';
+    if (!isOpen) return COLLAPSED_HEIGHT;
+    if (typeof window === "undefined") return 520;
+    return Math.round(window.innerHeight * 0.68);
   };
 
   const poslednjaPorudzbina = orderHistory[0] ?? null;
@@ -133,18 +173,63 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   const accentSoft = giftingTo ? "bg-pink-500/10 border-pink-500/20" : "bg-blue-500/10 border-blue-500/20";
 
   return (
-    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] flex items-end gap-2.5 lg:left-auto lg:right-4 lg:w-full">
+    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] h-14 lg:left-auto lg:right-4 lg:w-full">
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-0"
+          aria-hidden
+          onClick={() => setCartOpen(false)}
+        />
+      )}
+
+      <button
+        type="button"
+        onClick={onToggleWaiter}
+        disabled={isTogglingWaiter || isOpen}
+        aria-hidden={isOpen}
+        aria-label={isWaiterCalled ? "Konobar je pozvan" : "Pozovi konobara"}
+        className={`absolute bottom-0 right-0 z-[1] flex h-14 w-14 flex-col items-center justify-center rounded-[1.5rem] border shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl transition-colors duration-500 active:scale-95 ${
+          !isWaiterCalled
+            ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-500"
+            : "border-[var(--line)] bg-[var(--surface-glow)] text-[var(--text)]"
+        } ${isTogglingWaiter || isOpen ? "pointer-events-none" : ""} ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
+      >
+        <HandIcon size={16} className={`transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`} />
+        <span className="mt-0.5 px-1 text-center text-[10px] font-medium">
+          {isWaiterCalled ? "Stize" : "Pozovi"}
+        </span>
+      </button>
+
     <motion.div
       drag="y"
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={0.2}
       onDragEnd={onDragEnd}
       initial={false}
-      layout
-      animate={{ height: podesiVisinuKorpe() }}
-      style={{ maxHeight: 'calc(68vh - env(safe-area-inset-bottom, 0px))' }}
-      transition={{ type: "spring", stiffness: 320, damping: 28, mass: 0.8 }}
-      className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl touch-none"
+      animate={{
+        height: podesiVisinuKorpe(),
+        right: isOpen ? 0 : WAITER_SIZE + DOCK_GAP,
+      }}
+      style={{
+        left: 0,
+        bottom: 0,
+        maxHeight: 'calc(68vh - env(safe-area-inset-bottom, 0px))',
+      }}
+      transition={{
+        right: {
+          type: "tween",
+          duration: 0.22,
+          ease: [0.32, 0.72, 0, 1],
+          delay: isOpen ? 0 : 0.2,
+        },
+        height: {
+          type: "tween",
+          duration: 0.26,
+          ease: [0.32, 0.72, 0, 1],
+          delay: isOpen ? 0.2 : 0,
+        },
+      }}
+      className="absolute z-10 flex flex-col overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl touch-none"
     >
       <AnimatePresence mode="wait">
         {!isOpen && (
@@ -366,32 +451,6 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
         )}
       </AnimatePresence>
     </motion.div>
-
-      <AnimatePresence>
-        {!isOpen && (
-          <motion.button
-            key="waiter-call"
-            type="button"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ duration: 0.18 }}
-            onClick={onToggleWaiter}
-            disabled={isTogglingWaiter}
-            aria-label={isWaiterCalled ? "Konobar je pozvan" : "Pozovi konobara"}
-            className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[1.5rem] border shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl transition-colors duration-500 active:scale-95 ${
-              !isWaiterCalled
-                ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-500"
-                : "border-[var(--line)] bg-[var(--surface-glow)] text-[var(--text)]"
-            } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
-          >
-            <HandIcon size={16} className={`transition-transform ${!isWaiterCalled ? "scale-110" : "scale-100"}`} />
-            <span className="mt-0.5 px-1 text-center text-[10px] font-medium">
-              {isWaiterCalled ? "Stize" : "Pozovi"}
-            </span>
-          </motion.button>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
