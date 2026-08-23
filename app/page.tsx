@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, Suspense } from 'react';
+import { useCallback, useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '../utils/supabase/client';
 import { CartProvider } from '../context/CartContext';
@@ -35,13 +35,13 @@ function RestaurantContent() {
   const [isTogglingWaiter, setIsTogglingWaiter] = useState(false);
   const searchParams = useSearchParams();
 
-  const fetchProductsWithCategories = async () => {
+  const fetchProductsWithCategories = useCallback(async () => {
     const { data, error } = await supabase.functions.invoke('get-catalog');
     if (!error && data?.products) {
       setProducts(data.products);
       setHottestStats(data.hottestStats ?? []);
     }
-  };
+  }, []);
 
   const toggleWaiterCall = async () => {
     const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
@@ -114,30 +114,43 @@ function RestaurantContent() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!realTableId) return;
+    if (!isAuthenticated) return;
 
-    const syncTableStatus = async () => {
-      const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
-      if (!currentUuid) return;
+    const tableUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
+    let catalogRefreshTimer = 0;
 
-      const existingToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-      const { data, error } = await supabase.functions.invoke('table-context', {
-        body: { tableSessionToken: existingToken, tableUuid: currentUuid },
-      });
-
-      if (!error && data?.table && String(data.table.idTable) === String(realTableId)) {
-        setIsWaiterCalled(Boolean(data.table.waiterCall));
-      }
+    const scheduleCatalogRefresh = () => {
+      window.clearTimeout(catalogRefreshTimer);
+      catalogRefreshTimer = window.setTimeout(() => {
+        void fetchProductsWithCategories();
+      }, 250);
     };
 
-    const interval = window.setInterval(() => {
-      void syncTableStatus();
-    }, 10000);
+    const catalogChannel = supabase
+      .channel('catalog', { config: { private: false } })
+      .on('broadcast', { event: 'refresh' }, () => {
+        scheduleCatalogRefresh();
+      })
+      .subscribe();
+
+    const tableChannel = tableUuid
+      ? supabase
+        .channel(`table:${tableUuid}`, { config: { private: false } })
+        .on('broadcast', { event: 'refresh' }, (payload) => {
+          const waiterCall = payload?.payload?.waiterCall ?? payload?.waiterCall;
+          if (typeof waiterCall === 'boolean') {
+            setIsWaiterCalled(waiterCall);
+          }
+        })
+        .subscribe()
+      : null;
 
     return () => {
-      window.clearInterval(interval);
+      window.clearTimeout(catalogRefreshTimer);
+      void supabase.removeChannel(catalogChannel);
+      if (tableChannel) void supabase.removeChannel(tableChannel);
     };
-  }, [realTableId]);
+  }, [fetchProductsWithCategories, isAuthenticated]);
 
   const handleLogin = async () => {
     const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
