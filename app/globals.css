@@ -186,15 +186,23 @@
 
   html {
     @apply font-sans;
+    min-height: 100%;
+    background-color: var(--app-bg);
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
-    @apply bg-background text-foreground;
-    min-height: 100vh;
+    @apply text-foreground;
+    min-height: 100dvh;
     font-family: var(--font-geist-sans);
     font-size: 16px;
     line-height: 1.45;
-    background:
+    background-color: var(--app-bg);
+    background-image:
       var(--page-wash),
       linear-gradient(180deg, var(--app-bg), var(--app-bg-2) 38%, var(--app-bg-3));
     background-repeat: no-repeat;

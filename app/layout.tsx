@@ -16,10 +16,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("h-full", "antialiased", "font-sans")}
+      className={cn("min-h-full", "antialiased", "font-sans", "dark")}
       suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-dvh flex flex-col">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
