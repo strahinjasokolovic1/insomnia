@@ -156,8 +156,6 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   const onDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: { offset: { y: number } }) => {
     if (isOpen && info.offset.y > 50) {
       setCartOpen(false);
-    } else if (!isOpen && info.offset.y < -50) {
-      setCartOpen(true);
     }
   };
 
@@ -173,7 +171,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   const accentSoft = giftingTo ? "bg-pink-500/10 border-pink-500/20" : "bg-blue-500/10 border-blue-500/20";
 
   return (
-    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] h-14 lg:left-auto lg:right-4 lg:w-full">
+    <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] h-14 lg:left-auto lg:right-4 lg:w-full">
       {isOpen && (
         <div
           className="fixed inset-0 z-0"
@@ -201,7 +199,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
       </button>
 
     <motion.div
-      drag="y"
+      drag={isOpen ? "y" : false}
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={0.2}
       onDragEnd={onDragEnd}
@@ -229,7 +227,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
           delay: isOpen ? 0.2 : 0,
         },
       }}
-      className="absolute z-10 flex flex-col overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl touch-none"
+      className={`absolute z-10 flex flex-col overflow-hidden rounded-[1.5rem] border border-[var(--line)] bg-[var(--surface-glow)] shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-2xl ${isOpen ? "touch-none" : ""}`}
     >
       <AnimatePresence mode="wait">
         {!isOpen && (
