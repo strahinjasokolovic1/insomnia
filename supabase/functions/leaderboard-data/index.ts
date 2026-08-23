@@ -141,11 +141,14 @@ Deno.serve(async (request) => {
         description: table.description,
         idTable: table.idTable,
         party_photo: table.party_photo,
-        total_spent: spendingMap[Number(table.idTable)] ?? 0,
         username: table.username,
+        totalSpentForRanking: spendingMap[Number(table.idTable)] ?? 0,
       }))
-      .sort((left, right) => right.total_spent - left.total_spent)
-      .map((entry, index) => ({ ...entry, rank: index + 1 }));
+      .sort((left, right) => right.totalSpentForRanking - left.totalSpentForRanking)
+      .map(({ totalSpentForRanking: _totalSpentForRanking, ...entry }, index) => ({
+        ...entry,
+        rank: index + 1,
+      }));
 
     const filteredMessages = ((messages ?? []) as GiftMessageRow[])
       .filter((message) =>

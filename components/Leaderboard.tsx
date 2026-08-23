@@ -15,7 +15,6 @@ interface LeaderboardEntry {
   username: string | null;
   description: string | null;
   party_photo: string | null;
-  total_spent: number;
   rank?: number;
 }
 
@@ -494,10 +493,8 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
                   </button>
                 ) : (
                   <div className="w-full max-w-xs rounded-[3rem] border border-gray-800 bg-[#111c26] p-8 text-center">
-                    <p className="mb-2 text-sm font-medium text-gray-400">Trenutni score</p>
-                    <p className="text-4xl font-black text-white">
-                      {selectedEntry.total_spent?.toLocaleString()} <span className="text-sm text-blue-500">RSD</span>
-                    </p>
+                    <p className="mb-2 text-sm font-medium text-gray-400">Tvoj rang</p>
+                    <p className="text-4xl font-black text-white">#{selectedEntry.rank}</p>
                   </div>
                 )}
               </div>
