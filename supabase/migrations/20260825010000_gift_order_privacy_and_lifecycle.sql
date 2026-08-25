@@ -246,3 +246,5 @@ BEGIN
   RETURN next_version;
 END;
 $$;
+
+DROP FUNCTION IF EXISTS public.create_guest_order(uuid, jsonb, text, bigint, uuid);
