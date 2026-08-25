@@ -7,7 +7,6 @@ import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 import ThemeToggle from '../components/ThemeToggle';
-import QrScanner from '../components/QrScanner';
 import { MapPinIcon } from '../components/ui-icons';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
@@ -32,6 +31,7 @@ function RestaurantContent() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [realTableId, setRealTableId] = useState<string | null>(null);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const [isWaiterCalled, setIsWaiterCalled] = useState(false);
   const [isTogglingWaiter, setIsTogglingWaiter] = useState(false);
   const searchParams = useSearchParams();
@@ -44,6 +44,7 @@ function RestaurantContent() {
 
         sessionStorage.removeItem(STORAGE_SESSION_TOKEN);
         sessionStorage.removeItem(STORAGE_TABLE_UUID);
+        sessionStorage.setItem("insomnia_session_ended", "1");
         window.location.replace(window.location.pathname);
       })
       .subscribe();
@@ -94,6 +95,11 @@ function RestaurantContent() {
   useEffect(() => {
     const urlUuid = searchParams.get('table');
     const storedUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
+    const endedSession = sessionStorage.getItem("insomnia_session_ended") === "1";
+    if (endedSession) {
+      sessionStorage.removeItem("insomnia_session_ended");
+      setSessionEnded(true);
+    }
 
     const initSession = async () => {
       if (urlUuid && storedUuid && urlUuid !== storedUuid) {
@@ -208,7 +214,7 @@ function RestaurantContent() {
   }
 
   const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem(STORAGE_TABLE_UUID) : null;
-  if (!currentUuid && !searchParams.get('table')) return <NoTableScreen />;
+  if (!currentUuid && !searchParams.get('table')) return <NoTableScreen sessionEnded={sessionEnded} />;
 
   if (!isAuthenticated) {
     return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} pinError={pinError} />;
@@ -250,29 +256,7 @@ function RestaurantContent() {
   );
 }
 
-function NoTableScreen() {
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [scanError, setScanError] = useState("");
-
-  const handleScan = useCallback((value: string) => {
-    try {
-      const scannedUrl = new URL(value);
-      const tableUuid = scannedUrl.searchParams.get("table");
-      const isAllowedOrigin = scannedUrl.origin === window.location.origin;
-      const isUuid = tableUuid !== null &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tableUuid);
-
-      if (!isAllowedOrigin || !tableUuid || !isUuid) {
-        setScanError("Ovaj QR kod nije važeći Insomnia QR kod za sto.");
-        return;
-      }
-
-      window.location.assign(`${window.location.origin}/?table=${encodeURIComponent(tableUuid)}`);
-    } catch {
-      setScanError("Ovaj QR kod nije važeći Insomnia QR kod za sto.");
-    }
-  }, []);
-
+function NoTableScreen({ sessionEnded }: { sessionEnded: boolean }) {
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-6 p-6 text-center text-[var(--text)]">
       <ThemeToggle />
@@ -281,23 +265,7 @@ function NoTableScreen() {
       </div>
       <h1 className="text-3xl font-semibold italic tracking-tight">Skenirajte QR kod</h1>
       <p className="text-base font-medium text-[var(--text-soft)]">Pristup meniju je omogucen samo preko stola.</p>
-      <button
-        type="button"
-        onClick={() => {
-          setScanError("");
-          setIsScannerOpen(true);
-        }}
-        className="rounded-2xl bg-[var(--blue)] px-6 py-4 text-base font-semibold text-white shadow-lg shadow-blue-600/20"
-      >
-        Skeniraj QR kod
-      </button>
-      {scanError && <p className="max-w-sm text-sm font-medium text-red-500">{scanError}</p>}
-      {isScannerOpen && (
-        <QrScanner
-          onClose={() => setIsScannerOpen(false)}
-          onDetected={handleScan}
-        />
-      )}
+      {sessionEnded && <p className="max-w-sm text-sm font-semibold text-amber-500">Sesija nije aktivna.</p>}
     </div>
   );
 }
