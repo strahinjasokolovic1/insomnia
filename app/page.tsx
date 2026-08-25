@@ -36,10 +36,16 @@ function RestaurantContent() {
   const searchParams = useSearchParams();
 
   const fetchProductsWithCategories = useCallback(async () => {
-    const { data, error } = await supabase.functions.invoke('get-catalog');
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    const { data, error } = await supabase.functions.invoke('get-catalog', {
+      body: { tableSessionToken },
+    });
     if (!error && data?.products) {
       setProducts(data.products);
       setHottestStats(data.hottestStats ?? []);
+    } else if (error) {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      setIsAuthenticated(false);
     }
   }, []);
 

@@ -26,3 +26,7 @@ export function createAdminClient() {
 export function getTableSessionSecret() {
   return getEnv("TABLE_SESSION_SECRET");
 }
+
+export function getPinPepper() {
+  return Deno.env.get("PIN_PEPPER") ?? getTableSessionSecret();
+}

@@ -12,6 +12,7 @@ type CheckoutItem = {
 };
 
 type CheckoutRequest = {
+  clientRequestId?: string;
   giftingTo?: string | null;
   items?: CheckoutItem[];
   specialRequests?: string;
@@ -26,6 +27,7 @@ Deno.serve(async (request) => {
     const {
       giftingTo,
       items,
+      clientRequestId,
       specialRequests,
       tableSessionToken,
     } = await readJson<CheckoutRequest>(request);
@@ -33,19 +35,31 @@ Deno.serve(async (request) => {
     if (session.error) return session.error;
     const tableUuid = session.tableUuid!;
 
-    if (!items?.length) {
+    if (!Array.isArray(items) || !items.length) {
       return jsonResponse({ error: "Cart is empty." }, { status: 400 });
     }
+    if (items.length > 50) {
+      return jsonResponse({ error: "Too many different products." }, { status: 400 });
+    }
 
-    const normalizedItems = items
-      .map((item) => ({
-        idProduct: Number(item.idProduct),
-        quantity: Number(item.quantity),
-      }))
-      .filter((item) => Number.isFinite(item.idProduct) && item.quantity > 0);
+    const normalizedItems = items.map((item) => ({
+      idProduct: Number(item?.idProduct),
+      quantity: Number(item?.quantity),
+    }));
 
-    if (!normalizedItems.length) {
+    if (
+      normalizedItems.some((item) =>
+        !Number.isSafeInteger(item.idProduct) ||
+        item.idProduct <= 0 ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 20
+      )
+    ) {
       return jsonResponse({ error: "No valid order items." }, { status: 400 });
+    }
+    if (new Set(normalizedItems.map((item) => item.idProduct)).size !== normalizedItems.length) {
+      return jsonResponse({ error: "Duplicate products are not allowed." }, { status: 400 });
     }
 
     const rateLimitError = await enforceTableRateLimit({
@@ -92,9 +106,13 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
-    const status = 0;
+    if (specialRequests !== undefined && typeof specialRequests !== "string") {
+      return jsonResponse({ error: "Invalid special request." }, { status: 400 });
+    }
+    if (clientRequestId !== undefined && !/^[0-9a-f-]{36}$/i.test(clientRequestId)) {
+      return jsonResponse({ error: "Invalid request identifier." }, { status: 400 });
+    }
     const note = (specialRequests ?? "").trim().slice(0, 500);
-    let orderKind: "gift" | "standard" = "standard";
     let recipientTableId: number | null = null;
 
     if (giftingTo) {
@@ -120,35 +138,18 @@ Deno.serve(async (request) => {
         return jsonResponse({ error: "Cannot gift to your own table." }, { status: 400 });
       }
 
-      orderKind = "gift";
       recipientTableId = giftingTable;
     }
 
-    const { data: order, error: orderError } = await supabase
-      .from("Orders")
-      .insert([{
-        idTable: table.idTable,
-        orderKind,
-        recipientTableId,
-        specialRequests: note,
-        status,
-      }])
-      .select("idOrder, orderKind, orderTime, recipientTableId, status, specialRequests")
-      .single();
+    const { data: order, error: orderError } = await supabase.rpc("create_guest_order", {
+      p_table_uuid: tableUuid,
+      p_items: normalizedItems,
+      p_special_requests: note,
+      p_gifting_to: recipientTableId,
+      p_client_request_id: clientRequestId ?? null,
+    });
 
     if (orderError || !order) {
-      return internalErrorResponse();
-    }
-
-    const itemsToInsert = normalizedItems.map((item) => ({
-      idOrder: order.idOrder,
-      idProduct: item.idProduct,
-      quantity: item.quantity,
-    }));
-
-    const { error: itemsError } = await supabase.from("Item").insert(itemsToInsert);
-
-    if (itemsError) {
       return internalErrorResponse();
     }
 

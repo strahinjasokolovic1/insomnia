@@ -2,6 +2,7 @@ import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/c
 import { readJson } from "../_shared/request.ts";
 import {
   createAdminClient,
+  getPinPepper,
   getTableSessionSecret,
 } from "../_shared/supabase.ts";
 import { getSourceKey } from "../_shared/source-key.ts";
@@ -16,9 +17,69 @@ const MAX_ATTEMPTS = 10;
 const MAX_ATTEMPTS_PER_TABLE = 30;
 const WINDOW_SECONDS = 300; // 5 minutes
 
-async function hashPin(pin: string) {
-  const bytes = new TextEncoder().encode(pin.trim());
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+const PBKDF2_ITERATIONS = 210_000;
+
+function encodeBase64(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function decodeBase64(value: string) {
+  const raw = atob(value);
+  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+async function derivePin(pin: string, salt: Uint8Array, pepper: string) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`${pin.trim()}${pepper}`),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+async function hashPin(pin: string, pepper: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const derived = await derivePin(pin, salt, pepper);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${encodeBase64(salt)}$${encodeBase64(derived)}`;
+}
+
+async function verifyPin(pin: string, storedHash: string, pepper: string) {
+  const parts = storedHash.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isSafeInteger(iterations) || iterations < 100_000 || iterations > 1_000_000) {
+    return false;
+  }
+  const salt = decodeBase64(parts[2]);
+  const expected = decodeBase64(parts[3]);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`${pin.trim()}${pepper}`),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    key,
+    expected.length * 8,
+  ));
+  if (bits.length !== expected.length) return false;
+  return bits.every((value, index) => value === expected[index]);
+}
+
+async function legacySha256(pin: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(pin.trim()),
+  );
   return Array.from(new Uint8Array(digest))
     .map((value) => value.toString(16).padStart(2, "0"))
     .join("");
@@ -36,6 +97,9 @@ Deno.serve(async (request) => {
         { error: "Missing tableUuid or pin." },
         { status: 400 },
       );
+    }
+    if (!/^\d{4}$/.test(pin)) {
+      return jsonResponse({ error: "PIN must contain exactly four digits." }, { status: 400 });
     }
 
     const supabase = createAdminClient();
@@ -76,6 +140,19 @@ Deno.serve(async (request) => {
       );
     }
 
+    const { data: clubSession, error: sessionError } = await supabase
+      .from("club_sessions")
+      .select("session_version, is_active")
+      .eq("id", true)
+      .single();
+
+    if (sessionError || !clubSession?.is_active) {
+      return jsonResponse(
+        { error: "The club session is not currently active." },
+        { status: 423 },
+      );
+    }
+
     const { data, error } = await supabase
       .from("Table")
       .select("idTable, pin_hash, waiterCall")
@@ -86,8 +163,11 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
-    const submittedPinHash = await hashPin(pin);
-    const pinValid = Boolean(data.pin_hash) && data.pin_hash === submittedPinHash;
+    const pepper = getPinPepper();
+    const pinValid = Boolean(data.pin_hash) &&
+      (data.pin_hash.startsWith("pbkdf2$")
+        ? await verifyPin(pin, data.pin_hash, pepper)
+        : data.pin_hash === await legacySha256(pin));
 
     // Record the attempt
     await supabase.from("login_attempts").insert({
@@ -101,9 +181,17 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Invalid PIN." }, { status: 401 });
     }
 
+    if (data.pin_hash && !data.pin_hash.startsWith("pbkdf2$")) {
+      await supabase
+        .from("Table")
+        .update({ pin_hash: await hashPin(pin, pepper) })
+        .eq("idTable", data.idTable);
+    }
+
     const tableSessionToken = await createTableSessionToken(
       tableUuid,
       getTableSessionSecret(),
+      Number(clubSession.session_version),
     );
 
     return jsonResponse({

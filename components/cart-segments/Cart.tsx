@@ -128,9 +128,11 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
       idProduct: item.idProduct,
       quantity: item.quantity,
     }));
+    const clientRequestId = crypto.randomUUID();
 
     const { data, error } = await supabase.functions.invoke('checkout-order', {
       body: {
+        clientRequestId,
         tableSessionToken,
         items,
         specialRequests: specialRequests.trim() || undefined,

@@ -1,4 +1,5 @@
 import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
+import { readJson, requireTableSession } from "../_shared/request.ts";
 import { enforceSourceRateLimit } from "../_shared/rate-limit.ts";
 import { getSourceKey } from "../_shared/source-key.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
@@ -25,11 +26,19 @@ type OrderItemAggregateRow = {
   quantity: number | string | null;
 };
 
+type CatalogRequest = {
+  tableSessionToken?: string;
+};
+
 Deno.serve(async (request) => {
   const optionsResponse = handleOptions(request);
   if (optionsResponse) return optionsResponse;
 
   try {
+    const { tableSessionToken } = await readJson<CatalogRequest>(request);
+    const session = await requireTableSession(tableSessionToken);
+    if (session.error) return session.error;
+
     const sourceKey = await getSourceKey(request);
     const rateLimitError = await enforceSourceRateLimit({
       action: "get_catalog",

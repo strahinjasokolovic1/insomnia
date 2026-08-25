@@ -2,6 +2,7 @@ const encoder = new TextEncoder();
 
 type TableSessionPayload = {
   exp: number;
+  sessionVersion: number;
   tableUuid: string;
 };
 
@@ -39,10 +40,12 @@ async function importSigningKey(secret: string) {
 export async function createTableSessionToken(
   tableUuid: string,
   secret: string,
+  sessionVersion: number,
   ttlSeconds = 60 * 60 * 12,
 ) {
   const payload: TableSessionPayload = {
     tableUuid,
+    sessionVersion,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const payloadBytes = encoder.encode(JSON.stringify(payload));
@@ -81,11 +84,20 @@ export async function verifyTableSessionToken(
   }
 
   const payloadJson = new TextDecoder().decode(base64UrlDecode(payloadBase64));
-  const payload = JSON.parse(payloadJson) as TableSessionPayload;
+  const payload = JSON.parse(payloadJson) as Partial<TableSessionPayload>;
+
+  if (
+    typeof payload.tableUuid !== "string" ||
+    typeof payload.sessionVersion !== "number" ||
+    !Number.isSafeInteger(payload.sessionVersion) ||
+    typeof payload.exp !== "number"
+  ) {
+    return { valid: false, reason: "Invalid session token payload.", payload: null };
+  }
 
   if (payload.exp <= Math.floor(Date.now() / 1000)) {
     return { valid: false, reason: "Session token has expired.", payload: null };
   }
 
-  return { valid: true, payload };
+  return { valid: true, payload: payload as TableSessionPayload };
 }

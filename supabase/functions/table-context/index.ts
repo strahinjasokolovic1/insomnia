@@ -45,10 +45,18 @@ Deno.serve(async (request) => {
         tableSessionToken,
         getTableSessionSecret(),
       );
+      const { data: clubSession } = await createAdminClient()
+        .from("club_sessions")
+        .select("session_version, is_active")
+        .eq("id", true)
+        .single();
+
       sessionValid = Boolean(
         verification.valid &&
         verification.payload &&
-        verification.payload.tableUuid === tableUuid,
+        verification.payload.tableUuid === tableUuid &&
+        clubSession?.is_active &&
+        Number(clubSession.session_version) === verification.payload.sessionVersion,
       );
     }
 
