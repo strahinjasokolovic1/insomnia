@@ -7,7 +7,7 @@ interface OrderHistoryProps {
 }
 
 export default function OrderHistory({ orders, handleRepeatOrder }: OrderHistoryProps) {
-  const isGiftOrder = (order: OrderHistoryEntry) => order.orderKind === 'gift' || order.recipientTableId != null || order.status > 1000;
+  const isGiftOrder = (order: OrderHistoryEntry) => order.orderKind === 'gift' || order.recipientTableId != null;
 
   if (orders.length === 0) {
     return (

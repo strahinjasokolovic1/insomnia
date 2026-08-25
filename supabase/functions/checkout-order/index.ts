@@ -13,6 +13,7 @@ type CheckoutItem = {
 
 type CheckoutRequest = {
   clientRequestId?: string;
+  giftMessage?: string;
   giftingTo?: string | null;
   items?: CheckoutItem[];
   specialRequests?: string;
@@ -26,6 +27,7 @@ Deno.serve(async (request) => {
   try {
     const {
       giftingTo,
+      giftMessage,
       items,
       clientRequestId,
       specialRequests,
@@ -109,6 +111,9 @@ Deno.serve(async (request) => {
     if (specialRequests !== undefined && typeof specialRequests !== "string") {
       return jsonResponse({ error: "Invalid special request." }, { status: 400 });
     }
+    if (giftMessage !== undefined && typeof giftMessage !== "string") {
+      return jsonResponse({ error: "Invalid gift message." }, { status: 400 });
+    }
     if (clientRequestId !== undefined && !/^[0-9a-f-]{36}$/i.test(clientRequestId)) {
       return jsonResponse({ error: "Invalid request identifier." }, { status: 400 });
     }
@@ -147,6 +152,7 @@ Deno.serve(async (request) => {
       p_special_requests: note,
       p_gifting_to: recipientTableId,
       p_client_request_id: clientRequestId ?? null,
+      p_gift_message: giftMessage?.trim() || null,
     });
 
     if (orderError || !order) {

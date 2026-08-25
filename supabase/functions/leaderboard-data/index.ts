@@ -30,7 +30,7 @@ type GiftMessageRow = {
   idTable: number;
   orderKind?: string | null;
   orderTime: string;
-  specialRequests?: string | null;
+  giftMessage?: string | null;
   status: number;
 };
 
@@ -88,8 +88,9 @@ Deno.serve(async (request) => {
         .select("idTable, username, description, party_photo"),
       supabase
         .from("Orders")
-        .select("idOrder, idTable, orderKind, specialRequests, orderTime, status")
-        .gt("status", 1000)
+        .select("idOrder, idTable, orderKind, giftMessage, orderTime, status, recipientTableId")
+        .eq("orderKind", "gift")
+        .not("recipientTableId", "is", null)
         .order("orderTime", { ascending: false }),
       supabase
         .from("Item")
@@ -148,14 +149,14 @@ Deno.serve(async (request) => {
 
     const filteredMessages = ((messages ?? []) as GiftMessageRow[])
       .filter((message) =>
-        message.status > 1000 &&
-        (message.status % 100) === Number(currentTable.idTable)
+        Number(message.recipientTableId) === Number(currentTable.idTable) &&
+        message.giftMessage
       )
       .map((message) => ({
         idOrder: message.idOrder,
         orderKind: message.orderKind ?? null,
         orderTime: message.orderTime,
-        specialRequests: message.specialRequests ?? "",
+        specialRequests: message.giftMessage ?? "",
         senderTable: tablesById.get(Number(message.idTable))
           ? {
             idTable: Number(message.idTable),

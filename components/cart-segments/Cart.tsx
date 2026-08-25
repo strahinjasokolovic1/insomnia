@@ -27,6 +27,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'cart' | 'history'>('cart');
   const [specialRequests, setSpecialRequests] = useState("");
+  const [giftMessage, setGiftMessage] = useState("");
   const [giftingTo, setGiftingTo] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -136,6 +137,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
         tableSessionToken,
         items,
         specialRequests: specialRequests.trim() || undefined,
+        giftMessage: giftingTo ? giftMessage.trim() || undefined : undefined,
         giftingTo: giftingTo || undefined,
       },
     });
@@ -150,6 +152,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
     window.dispatchEvent(new CustomEvent('gifting-changed'));
     clearCart();
     setSpecialRequests("");
+    setGiftMessage("");
     await fetchOrderHistory();
     setActiveTab('history');
     setIsSubmitting(false);
@@ -409,9 +412,20 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
                       <textarea
                         value={specialRequests}
                         onChange={(e) => setSpecialRequests(e.target.value)}
-                        placeholder={giftingTo ? "Dodaj poruku uz poklon..." : "Napomena konobaru..."}
-                        className="mb-4 h-24 w-full resize-none rounded-[1.2rem] border border-[var(--line)] bg-[var(--panel)] p-4 text-base text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-soft)] focus:border-blue-500/40"
+                        placeholder="Napomena konobaru..."
+                        className={`${giftingTo ? "mb-3" : "mb-4"} h-24 w-full resize-none rounded-[1.2rem] border border-[var(--line)] bg-[var(--panel)] p-4 text-base text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-soft)] focus:border-blue-500/40`}
+                        maxLength={500}
                       />
+                      {giftingTo && (
+                        <textarea
+                          value={giftMessage}
+                          onChange={(e) => setGiftMessage(e.target.value)}
+                          placeholder="Poruka za primaoca poklona..."
+                          className="mb-4 h-24 w-full resize-none rounded-[1.2rem] border border-pink-500/20 bg-[var(--panel)] p-4 text-base text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-soft)] focus:border-pink-500/50"
+                          maxLength={500}
+                          required
+                        />
+                      )}
 
                       <div className="mb-4 flex items-center justify-between px-2">
                         <span className="text-sm font-medium text-[var(--text-soft)]">Ukupno</span>

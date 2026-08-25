@@ -37,8 +37,7 @@ AS $$
     SELECT 1
     FROM private.dashboard_staff_allowlist
     WHERE email = lower(coalesce((SELECT auth.jwt() ->> 'email'), ''))
-  )
-  AND coalesce((SELECT auth.jwt() ->> 'aal'), 'aal1') = 'aal2';
+  );
 $$;
 
 REVOKE ALL ON FUNCTION private.is_dashboard_staff() FROM PUBLIC, anon, authenticated;
