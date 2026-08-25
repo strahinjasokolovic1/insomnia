@@ -7,6 +7,7 @@ import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 import ThemeToggle from '../components/ThemeToggle';
+import QrScanner from '../components/QrScanner';
 import { MapPinIcon } from '../components/ui-icons';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
@@ -34,6 +35,23 @@ function RestaurantContent() {
   const [isWaiterCalled, setIsWaiterCalled] = useState(false);
   const [isTogglingWaiter, setIsTogglingWaiter] = useState(false);
   const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const sessionChannel = supabase
+      .channel('club-session')
+      .on('broadcast', { event: 'status' }, ({ payload }) => {
+        if (payload?.is_active !== false) return;
+
+        sessionStorage.removeItem(STORAGE_SESSION_TOKEN);
+        sessionStorage.removeItem(STORAGE_TABLE_UUID);
+        window.location.replace(window.location.pathname);
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(sessionChannel);
+    };
+  }, []);
 
   const fetchProductsWithCategories = useCallback(async () => {
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
@@ -233,6 +251,28 @@ function RestaurantContent() {
 }
 
 function NoTableScreen() {
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [scanError, setScanError] = useState("");
+
+  const handleScan = useCallback((value: string) => {
+    try {
+      const scannedUrl = new URL(value);
+      const tableUuid = scannedUrl.searchParams.get("table");
+      const isAllowedOrigin = scannedUrl.origin === window.location.origin;
+      const isUuid = tableUuid !== null &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tableUuid);
+
+      if (!isAllowedOrigin || !tableUuid || !isUuid) {
+        setScanError("Ovaj QR kod nije važeći Insomnia QR kod za sto.");
+        return;
+      }
+
+      window.location.assign(`${window.location.origin}/?table=${encodeURIComponent(tableUuid)}`);
+    } catch {
+      setScanError("Ovaj QR kod nije važeći Insomnia QR kod za sto.");
+    }
+  }, []);
+
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-6 p-6 text-center text-[var(--text)]">
       <ThemeToggle />
@@ -241,6 +281,23 @@ function NoTableScreen() {
       </div>
       <h1 className="text-3xl font-semibold italic tracking-tight">Skenirajte QR kod</h1>
       <p className="text-base font-medium text-[var(--text-soft)]">Pristup meniju je omogucen samo preko stola.</p>
+      <button
+        type="button"
+        onClick={() => {
+          setScanError("");
+          setIsScannerOpen(true);
+        }}
+        className="rounded-2xl bg-[var(--blue)] px-6 py-4 text-base font-semibold text-white shadow-lg shadow-blue-600/20"
+      >
+        Skeniraj QR kod
+      </button>
+      {scanError && <p className="max-w-sm text-sm font-medium text-red-500">{scanError}</p>}
+      {isScannerOpen && (
+        <QrScanner
+          onClose={() => setIsScannerOpen(false)}
+          onDetected={handleScan}
+        />
+      )}
     </div>
   );
 }
