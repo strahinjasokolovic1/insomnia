@@ -3,6 +3,7 @@ import { useCart } from '../../context/CartContext';
 import { supabase } from '../../utils/supabase/client';
 import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSwipeable } from 'react-swipeable';
 import OrderHistory from './OrderHistory';
 import { CartIcon, HandIcon, XIcon } from '../ui-icons';
 
@@ -19,9 +20,10 @@ type CartProps = {
   isWaiterCalled: boolean;
   isTogglingWaiter: boolean;
   onToggleWaiter: () => void;
+  onOpenChange?: (isOpen: boolean) => void; // DODATO
 };
 
-export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter }: CartProps) {
+export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter, onOpenChange }: CartProps) {
   const { cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
   const [orderHistory, setOrderHistory] = useState<OrderHistoryEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -33,6 +35,11 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
 
   const ukupnaCena = cart.reduce((sum: number, item) => sum + (item.price * item.quantity), 0);
   const poslednjaStavka = cart.length > 0 ? cart[cart.length - 1] : null;
+
+  // DODATO: Obaveštavanje roditeljske komponente o stanju korpe
+  useEffect(() => {
+    if (onOpenChange) onOpenChange(isOpen);
+  }, [isOpen, onOpenChange]);
 
   const setCartOpen = useCallback((nextOpen: boolean) => {
     setIsOpen(nextOpen);
@@ -175,6 +182,21 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   const accentBg = giftingTo ? "bg-pink-600" : "bg-[var(--blue)]";
   const accentSoft = giftingTo ? "bg-pink-500/10 border-pink-500/20" : "bg-blue-500/10 border-blue-500/20";
 
+  const cartSwipeHandlers = useSwipeable({
+    onSwipedLeft: () => {
+      if (isOpen && activeTab === 'cart') {
+        setActiveTab('history');
+      }
+    },
+    onSwipedRight: () => {
+      if (isOpen && activeTab === 'history') {
+        setActiveTab('cart');
+      }
+    },
+    delta: 50,
+    trackMouse: false,
+  });
+
   return (
     <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-[100] h-14 lg:left-auto lg:right-4 lg:w-full">
       {isOpen && (
@@ -204,6 +226,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
       </button>
 
     <motion.div
+      {...cartSwipeHandlers}
       drag={isOpen ? "y" : false}
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={0.2}
@@ -376,7 +399,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
               </div>
             </div>
 
-            <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pb-4">
+            <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pb-4 overscroll-y-contain">
               {activeTab === 'cart' ? (
                 cart.length > 0 ? (
                   <div className="space-y-4">

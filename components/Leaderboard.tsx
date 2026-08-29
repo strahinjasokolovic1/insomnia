@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../utils/supabase/client';
 import { CameraIcon, ChatIcon, GiftIcon, PencilIcon, RefreshIcon, TrophyIcon, XIcon } from './ui-icons';
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
+import { motion, PanInfo } from 'framer-motion';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 const SELECTED_LEADERBOARD_TABLE_KEY = 'leaderboard_selected_table_id';
@@ -39,6 +40,7 @@ interface Message {
 interface LeaderboardProps {
   currentTableId: string;
   onOpenChange?: (isOpen: boolean) => void;
+  dragProgress?: number;
 }
 
 function isSameTable(entryId: number | string | null | undefined, tableId: string | number | null | undefined) {
@@ -50,7 +52,7 @@ function displayRank(rank?: number) {
   return rank == null || rank <= 0 ? '?' : String(rank);
 }
 
-export default function Leaderboard({ currentTableId, onOpenChange }: LeaderboardProps) {
+export default function Leaderboard({ currentTableId, onOpenChange, dragProgress = 0 }: LeaderboardProps) {
   const [data, setData] = useState<LeaderboardEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeView, setActiveView] = useState<'profile' | 'messages'>('profile');
@@ -108,6 +110,18 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
   useEffect(() => {
     return () => stopCamera();
   }, [stopCamera]);
+
+  useEffect(() => {
+    if (isOpen || dragProgress > 0) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isOpen, dragProgress]);
 
   const pinSelectedTable = useCallback((idTable: number) => {
     selectedTableIdRef.current = idTable;
@@ -184,6 +198,30 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
     return () => window.clearInterval(interval);
   }, [currentTableId, fetchLeaderboard, isOpen]);
+
+  const openLeaderboard = useCallback(() => {
+    selectOwnTable();
+    setIsOpen(true);
+  }, [selectOwnTable]);
+
+  const closeLeaderboard = useCallback(() => {
+    setIsOpen(false);
+    stopCamera();
+    setActiveView('profile');
+  }, [stopCamera]);
+
+  useEffect(() => {
+    const handleToggle = (e: Event) => {
+      const customEvent = e as CustomEvent<boolean>;
+      if (customEvent.detail) {
+        openLeaderboard();
+      } else {
+        closeLeaderboard();
+      }
+    };
+    window.addEventListener('toggle-leaderboard', handleToggle);
+    return () => window.removeEventListener('toggle-leaderboard', handleToggle);
+  }, [openLeaderboard, closeLeaderboard]);
 
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     setIsCameraLoading(true);
@@ -297,17 +335,6 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     }
   };
 
-  const openLeaderboard = () => {
-    selectOwnTable();
-    setIsOpen(true);
-  };
-
-  const closeLeaderboard = () => {
-    setIsOpen(false);
-    stopCamera();
-    setActiveView('profile');
-  };
-
   const photoSrc = (entry: LeaderboardEntry) =>
     entry.party_photo ? `${storageUrl}${entry.party_photo}?t=${photoVersion}` : null;
 
@@ -362,11 +389,50 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
     return <div className={className}>{content}</div>;
   };
 
-  const modalContent = (
-    <div className={`fixed inset-0 z-[10000] ${isOpen ? 'flex' : 'hidden'} flex-col overflow-hidden`}>
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-xl" onClick={closeLeaderboard} />
+  // Handleri za praćenje prsta sa proverom da li je gest pretežno horizontalan
+  const handlePan = useCallback((_: any, info: PanInfo) => {
+    if (Math.abs(info.offset.x) > Math.abs(info.offset.y) && info.offset.x < 0) {
+      const progress = Math.max(0, 1 + info.offset.x / (window.innerWidth * 0.7));
+      window.dispatchEvent(new CustomEvent('sync-swipe-progress', { detail: progress }));
+    }
+  }, []);
 
-      <div className="relative mx-auto flex h-full w-full max-w-lg flex-1 flex-col overflow-hidden border-t border-[var(--line)] bg-[var(--surface-glow)] shadow-[var(--soft-shadow)] lg:my-10 lg:rounded-[2.4rem] lg:border">
+  const handlePanEnd = useCallback((_: any, info: PanInfo) => {
+    if (Math.abs(info.offset.x) > Math.abs(info.offset.y) && info.offset.x < 0) {
+      if (info.offset.x < -window.innerWidth * 0.25 || info.velocity.x < -300) {
+        window.dispatchEvent(new CustomEvent('toggle-leaderboard', { detail: false }));
+        window.dispatchEvent(new CustomEvent('sync-swipe-progress', { detail: 0 }));
+      } else {
+        window.dispatchEvent(new CustomEvent('sync-swipe-progress', { detail: 1 }));
+      }
+    }
+  }, []);
+
+  const currentXPercent = (1 - dragProgress) * -100;
+  const currentOpacity = dragProgress;
+  const isVisible = dragProgress > 0 || isOpen;
+
+  const modalContent = (
+    <motion.div 
+      onPan={handlePan}
+      onPanEnd={handlePanEnd}
+      className={`fixed inset-0 z-[10000] flex flex-col overflow-hidden touch-pan-y ${isVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
+    >
+      <motion.div
+        animate={{ opacity: currentOpacity }}
+        transition={{ type: "spring", stiffness: 400, damping: 40 }}
+        className="absolute inset-0 bg-black/70 backdrop-blur-xl"
+        onClick={closeLeaderboard}
+      />
+
+      <motion.div 
+        animate={{ 
+          opacity: currentOpacity,
+          x: `${currentXPercent}%`
+        }}
+        transition={{ type: "spring", stiffness: 400, damping: 40 }}
+        className="relative mx-auto flex h-full w-full max-w-lg flex-1 flex-col overflow-hidden border-t border-[var(--line)] bg-[var(--surface-glow)] shadow-[var(--soft-shadow)] lg:my-10 lg:rounded-[2.4rem] lg:border"
+      >
         <div className="flex w-full shrink-0 items-center justify-between gap-3 p-4">
           <button
             type="button"
@@ -405,7 +471,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {activeView === 'messages' ? (
-            <div className="no-scrollbar flex-1 overflow-y-auto p-5 pb-10">
+            <div className="no-scrollbar flex-1 overflow-y-auto overscroll-y-contain touch-pan-y p-5 pb-10">
               <h3 className="mb-8 text-center text-3xl font-semibold italic text-[var(--text)]">
                 Primljeni
                 <br />
@@ -472,7 +538,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
               </div>
             </div>
           ) : selectedEntry ? (
-            <div className="no-scrollbar flex-1 overflow-y-auto px-5 pb-10">
+            <div className="no-scrollbar flex-1 overflow-y-auto overscroll-y-contain touch-pan-y px-5 pb-10">
               <div className="flex flex-col items-center">
                 <div className="relative mb-5 h-52 w-52 sm:h-64 sm:w-64">
                   <div className="relative h-full w-full overflow-hidden rounded-[2.4rem] border border-[var(--line)] bg-[var(--panel)] shadow-[var(--soft-shadow)]">
@@ -595,9 +661,8 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
             </div>
           ) : null}
         </div>
-      </div>
-      <canvas ref={canvasRef} className="hidden" />
-    </div>
+      </motion.div>
+    </motion.div>
   );
 
   return (
@@ -636,6 +701,7 @@ export default function Leaderboard({ currentTableId, onOpenChange }: Leaderboar
       </button>
 
       {mounted && createPortal(modalContent, document.body)}
+      <canvas ref={canvasRef} className="hidden" />
     </>
   );
 }
