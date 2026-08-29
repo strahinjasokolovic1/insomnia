@@ -8,6 +8,8 @@ import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
 import ThemeToggle from '../components/ThemeToggle';
 import { MapPinIcon } from '../components/ui-icons';
+import { useRouter } from 'next/navigation';
+import { motion, PanInfo } from 'framer-motion';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
 import type { HottestStat, Product } from '../utils/types';
@@ -34,7 +36,52 @@ function RestaurantContent() {
   const [sessionEnded, setSessionEnded] = useState(false);
   const [isWaiterCalled, setIsWaiterCalled] = useState(false);
   const [isTogglingWaiter, setIsTogglingWaiter] = useState(false);
+  
+  const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [swipeProgress, setSwipeProgress] = useState(0); // 0 do 1 (za preview)
+
   const searchParams = useSearchParams();
+
+  // Praćenje gesta prevlačenja po ekranu u realnom vremenu
+  const handlePan = (_: any, info: PanInfo) => {
+    if (isCartOpen) return;
+    
+    // Ako swipe kreće sa leve strane nadesno kad je zatvoren
+    if (!isLeaderboardOpen && info.offset.x > 0) {
+      const progress = Math.min(1, Math.max(0, info.offset.x / (window.innerWidth * 0.7)));
+      setSwipeProgress(progress);
+    } 
+    // Ako swipe kreće sa desne strane nalevo kad je otvoren
+    else if (isLeaderboardOpen && info.offset.x < 0) {
+      const progress = Math.min(1, Math.max(0, 1 + info.offset.x / (window.innerWidth * 0.7)));
+      setSwipeProgress(progress);
+    }
+  };
+
+  const handlePanEnd = (_: any, info: PanInfo) => {
+    if (isCartOpen) return;
+
+    if (!isLeaderboardOpen) {
+      // Otvori ako je povučeno više od 25% ili ako je brz zamah udesno
+      if (info.offset.x > window.innerWidth * 0.25 || info.velocity.x > 300) {
+        window.dispatchEvent(new CustomEvent('toggle-leaderboard', { detail: true }));
+      } else {
+        setSwipeProgress(0);
+      }
+    } else {
+      // Zatvori ako je povučeno ulevo više od 25% ili brz zamah ulevo
+      if (info.offset.x < -window.innerWidth * 0.25 || info.velocity.x < -300) {
+        window.dispatchEvent(new CustomEvent('toggle-leaderboard', { detail: false }));
+      } else {
+        setSwipeProgress(1);
+      }
+    }
+  };
+
+  useEffect(() => {
+    setSwipeProgress(isLeaderboardOpen ? 1 : 0);
+  }, [isLeaderboardOpen]);
 
   useEffect(() => {
     const sessionChannel = supabase
@@ -182,6 +229,14 @@ function RestaurantContent() {
     };
   }, [fetchProductsWithCategories, isAuthenticated]);
 
+  useEffect(() => {
+    const handleSyncProgress = (e: Event) => {
+      setSwipeProgress((e as CustomEvent).detail);
+    };
+    window.addEventListener('sync-swipe-progress', handleSyncProgress);
+    return () => window.removeEventListener('sync-swipe-progress', handleSyncProgress);
+  }, []);
+
   const handleLogin = async () => {
     const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
     if (!pin || isVerifying || !currentUuid) return;
@@ -220,18 +275,37 @@ function RestaurantContent() {
     return <LoginScreen tableId={realTableId || "..."} pin={pin} setPin={setPin} handleLogin={handleLogin} isVerifying={isVerifying} pinError={pinError} />;
   }
 
+  // Izračunavanje dinamičkog efekta u zavisnosti od prsta
+  const currentOpacity = 1 - swipeProgress;
+  const currentScale = 1 - swipeProgress * 0.05;
+
   return (
     <CartProvider>
-      <div className="min-h-screen text-[var(--text)]">
+      <motion.div 
+        onPan={handlePan}
+        onPanEnd={handlePanEnd}
+        className="min-h-screen text-[var(--text)] overflow-x-hidden touch-pan-y"
+      >
         <header className="sticky top-0 z-40 px-3 py-2 md:px-6">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3">
-            <Leaderboard currentTableId={realTableId || ""} />
+            <Leaderboard 
+              currentTableId={realTableId || ""} 
+              onOpenChange={setIsLeaderboardOpen} 
+              dragProgress={swipeProgress}
+            />
             <ThemeToggle />
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 pb-32 pt-2 md:px-6 md:pb-12">
-
+        <motion.main 
+          animate={{
+            opacity: currentOpacity,
+            scale: currentScale,
+          }}
+          transition={{ type: "spring", stiffness: 400, damping: 40 }}
+          style={{ pointerEvents: isLeaderboardOpen ? 'none' : 'auto' }}
+          className="mx-auto max-w-7xl px-4 pb-32 pt-2 md:px-6 md:pb-12"
+        >
           <div className="relative flex flex-col gap-8 lg:flex-row">
             <section className="relative order-2 flex-1 lg:order-1">
               <Menu products={products} hottestStats={hottestStats} />
@@ -244,14 +318,15 @@ function RestaurantContent() {
                   isWaiterCalled={isWaiterCalled}
                   isTogglingWaiter={isTogglingWaiter}
                   onToggleWaiter={toggleWaiterCall}
+                  onOpenChange={setIsCartOpen}
                 />
               </div>
             </aside>
           </div>
-        </main>
+        </motion.main>
 
         <div className="h-20 lg:hidden"></div>
-      </div>
+      </motion.div>
     </CartProvider>
   );
 }
