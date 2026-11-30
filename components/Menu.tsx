@@ -97,7 +97,7 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
       };
 
   return (
-    <div className="mb-24 flex w-full flex-col">
+    <div className="flex flex-col">
       {giftingTo && (
         <div className="mb-4 rounded-[1.5rem] border border-pink-500/20 bg-gradient-to-r from-pink-600 to-rose-600 p-4 text-white shadow-lg">
           <div className="flex items-center justify-between gap-3">
@@ -124,15 +124,15 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
       )}
 
       <div className="mb-4 flex items-center gap-3">
-        <div className="min-w-0 flex-1 rounded-[1.7rem] border border-[var(--line)] bg-[var(--panel)] shadow-[var(--soft-shadow)] backdrop-blur-xl">
-          <div className="flex h-[60px] items-center gap-3 rounded-[1.7rem] px-4">
+        <div className="min-w-0 flex-1 rounded-[1.7rem] border border-[var(--line)]">
+          <div className="flex h-[60px] items-center gap-2.5 rounded-[1.7rem] px-4">
             <SearchIcon size={18} className="text-[var(--text-soft)]" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Pretrazi meni..."
-              className="w-full border border-transparent bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-soft)]"
+              className="w-full border border-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-soft)]"
             />
           </div>
         </div>
@@ -147,7 +147,7 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
       </div>
 
       <div className="mb-6 overflow-x-auto no-scrollbar">
-        <div className="flex gap-3 pb-1">
+        <div className="flex gap-3">
           <button
             onClick={() => setActiveTab("")}
             className={`rounded-full border px-5 py-3 text-sm font-semibold transition-all ${
@@ -172,7 +172,7 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
 
       <div className="min-h-[50vh]">
         {Object.keys(groupedProducts).length > 0 ? (
-          <div className="space-y-8">
+          <div className="space-y-3">
             {Object.keys(groupedProducts).map((category) => (
               <div key={category} className="animate-in fade-in duration-700">
                 <div className="mb-4 flex items-center gap-3 px-1">

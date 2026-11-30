@@ -1,75 +1,152 @@
 "use client";
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
-import type { CartItem } from '../utils/types';
+
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { CartItem } from "@/utils/types";    
+
+export type ProductID = number | string;
 
 type CartContextValue = {
-  addToCart: (product: Omit<CartItem, 'quantity'> | CartItem) => void;
-  cart: CartItem[];
-  clearCart: () => void;
-  deleteFromCart: (idProduct: number) => void;
-  removeFromCart: (idProduct: number) => void;
-  replaceCart: (newItems: CartItem[]) => void;
+    cart: CartItem[];
+    /*/
+    /* Adds `product` to the cart. If it already exists, its quantity is
+    /* incremented by `quantity` (default: 1) instead of duplicating the item.
+    /*/
+    addItemToCart: (product: Omit<CartItem, "quantity"> | CartItem, quantity?: number ) => void;
+    /*/
+    /* Decrements `idProduct`'s quantity by `quantity` (default: 1).
+    /* If the resulting quantity is <= 0, the item is removed entirely.
+    /* Pass `item.quantity` (or `Infinity`) to remove the product completely
+    /* in one call, regardless of how many are in the cart.
+    /*/
+    subtractItemFromCart: (idProduct: ProductID, quantity?: number) => void;
+    /*/
+    /* Convenient alias for subtractItemFromCart(idProduct, Infinity).
+    /* It completely removes the item from the cart rather than subtracting it 
+    /*/
+    removeItemFromCart: (idProduct: ProductID) => void;
+    /*/
+    /* Completely wipes all items and their quantities from the cart.
+    /*/
+    clearCart: () => void;
+    /*/
+    /* Replaces all items from the cart with ones that were in one of the previous orders
+    /* that the user has made.
+    /*/
+    replaceCart: (newItems: CartItem[]) => void;
+    /*/
+    /* Merges `newItems` into the current cart instead of overwriting it.
+    /* Matching products (same idProduct) have their quantities summed;
+    /* products not already in the cart are appended as-is.
+    /*/
+    mergeCart: (newItems: CartItem[]) => void;
 };
 
-const CartContext = createContext<CartContextValue | null>(null);
+const CartContext = createContext<CartContextValue | undefined>(undefined);
 
-export const CartProvider = ({ children }: { children: React.ReactNode }) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
+const isSameProduct = (a: ProductID, b: ProductID): boolean => String(a) === String(b);
 
-  const addToCart = useCallback((product: Omit<CartItem, 'quantity'> | CartItem) => {
-    setCart((prevCart) => {
-      const productId = Number(product.idProduct);
-      const existingItem = prevCart.find(item => Number(item.idProduct) === productId);
-      if (existingItem) {
-        return prevCart.map(item =>
-          Number(item.idProduct) === productId
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      return [...prevCart, { ...product, idProduct: productId, quantity: 1 }];
-    });
-  }, []);
+const normalizeQuantity = (quantity: number): number => {
+    if (!Number.isFinite(quantity)) {
+        return 0;
+    }
 
-  const removeFromCart = useCallback((idProduct: number) => {
-    setCart(prev => {
-      const existing = prev.find(item => item.idProduct === idProduct);
-      if (existing && existing.quantity > 1) {
-        return prev.map(item =>
-          item.idProduct === idProduct
-            ? { ...item, quantity: item.quantity - 1 }
-            : item
-        );
-      }
-      return prev.filter(item => item.idProduct !== idProduct);
-    });
-  }, []);
-
-  const clearCart = useCallback(() => setCart([]), []);
-
-  const replaceCart = useCallback((newItems: CartItem[]) => setCart(newItems), []);
-
-  const deleteFromCart = useCallback((idProduct: number) => {
-    setCart(prev => prev.filter(item => item.idProduct !== idProduct));
-  }, []);
-
-  const value = useMemo(() => ({
-    cart, addToCart, removeFromCart, clearCart, deleteFromCart, replaceCart
-  }), [cart, addToCart, removeFromCart, clearCart, deleteFromCart, replaceCart]);
-
-  return (
-    <CartContext.Provider value={value}>
-      {children}
-    </CartContext.Provider>
-  );
+    return Math.floor(quantity);
 };
 
-export const useCart = () => {
-  const context = useContext(CartContext);
+export function CartProvider({ children }: { children: ReactNode }) {
+    const [cart, setCart] = useState<CartItem[]>([]);
 
-  if (!context) {
-    throw new Error('useCart must be used within a CartProvider');
-  }
+    const addItemToCart = useCallback(( product: Omit<CartItem, "quantity"> | CartItem, quantity = 1 ) => {
+        const amount = normalizeQuantity(quantity);
+      
+        if (amount <= 0) {
+            return;
+        }
 
-  return context;
-};
+        setCart((currentCart) => {
+            const existingIndex = currentCart.findIndex((item) =>
+                isSameProduct(item.idProduct, product.idProduct)
+            )
+
+            if (existingIndex === -1) {
+                return [...currentCart, { ...product, quantity: amount }];
+            }
+
+            return currentCart.map((item, index) =>
+                index === existingIndex
+                ? { ...item, quantity: item.quantity + amount }
+                : item
+            )
+        })
+    }, []);
+
+    const subtractItemFromCart = useCallback(( idProduct: ProductID, quantity = 1 ) => {
+        const amount = normalizeQuantity(quantity);
+        
+        if (amount <= 0) {
+            return;
+        }
+
+        setCart((currentCart) => currentCart.flatMap((item) => {
+            if (!isSameProduct(item.idProduct, idProduct)) {
+                return [item];
+            }
+        
+            const nextQuantity = item.quantity - amount;
+            
+            return nextQuantity > 0 ? [{ ...item, quantity: nextQuantity }] : [];
+        }))
+    }, []);
+
+    const removeItemFromCart = useCallback((idProduct: ProductID) => {
+        setCart((currentCart) => currentCart.filter((item) => !isSameProduct(item.idProduct, idProduct)));
+    }, []);
+
+    const clearCart = useCallback(() => {
+        setCart([]);
+    }, []);
+
+    const replaceCart = useCallback((newItems: CartItem[]) => {
+        setCart(newItems);
+    }, []);
+
+    const mergeCart = useCallback((newItems: CartItem[]) => {
+        setCart((currentCart) => {
+            const merged = new Map<string, CartItem>();
+
+            for (const item of currentCart) {
+              merged.set(String(item.idProduct), item);
+            }
+
+            for (const item of newItems) {
+                const key = String(item.idProduct);
+                const existing = merged.get(key);
+
+                if (existing) {
+                    merged.set(key, {...existing, quantity: existing.quantity + item.quantity});
+                } 
+                else {
+                    merged.set(key, { ...item });
+                }
+            }
+
+            return [...merged.values()];
+        })
+    }, []);
+
+    const value = useMemo<CartContextValue>(() => ({
+        cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, 
+    }),[cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, ]);
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export function useCart(): CartContextValue {
+    const context = useContext(CartContext);
+    
+    if (context === undefined) {
+        throw new Error("useCart must be used within a CartProvider");
+    }
+
+    return context;
+}

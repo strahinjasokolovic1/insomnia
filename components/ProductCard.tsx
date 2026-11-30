@@ -7,7 +7,7 @@ import type { Product } from '../utils/types';
 const STORAGE_BASE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/products/`;
 
 export default function ProductCard({ product }: { product: Product }) {
-  const { cart, addToCart, removeFromCart } = useCart();
+  const { cart, addItemToCart, subtractItemFromCart } = useCart();
   const [hasImageError, setHasImageError] = useState(false);
   const imageSrc = product.slika && !hasImageError
     ? `${STORAGE_BASE_URL}${product.slika}`
@@ -49,7 +49,8 @@ export default function ProductCard({ product }: { product: Product }) {
       <div className="mt-4 rounded-[1.25rem] border border-[var(--line)] bg-[var(--panel-2)] p-1.5">
         <div className="flex items-center justify-between gap-2">
           <button
-            onClick={() => removeFromCart(product.idProduct)}
+            type="button"
+            onClick={() => subtractItemFromCart(product.idProduct, 1)}
             disabled={quantity === 0}
             className={`flex h-11 w-11 items-center justify-center rounded-[1rem] text-[1.1rem] font-semibold transition-all active:scale-90 ${
               quantity > 0
@@ -67,7 +68,8 @@ export default function ProductCard({ product }: { product: Product }) {
           </div>
 
           <button
-            onClick={() => addToCart(product)}
+            type="button"
+            onClick={() => addItemToCart(product, 1)}
             className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-[var(--blue)] text-[1.1rem] font-semibold text-white shadow-lg shadow-blue-600/20 transition-all active:scale-90 hover:bg-blue-500"
           >
             +
