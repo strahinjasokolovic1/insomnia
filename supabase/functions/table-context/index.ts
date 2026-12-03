@@ -1,5 +1,5 @@
 import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
-import { readJson } from "../_shared/request.ts";
+import { isUuid, readJson } from "../_shared/request.ts";
 import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient, getTableSessionSecret } from "../_shared/supabase.ts";
 import { verifyTableSessionToken } from "../_shared/table-session.ts";
@@ -18,6 +18,9 @@ Deno.serve(async (request) => {
 
     if (!tableUuid) {
       return jsonResponse({ error: "Missing tableUuid." }, { status: 400 });
+    }
+    if (!isUuid(tableUuid)) {
+      return jsonResponse({ error: "Invalid tableUuid." }, { status: 400 });
     }
 
     const rateLimitError = await enforceTableRateLimit({
@@ -40,7 +43,7 @@ Deno.serve(async (request) => {
     }
 
     let sessionValid = false;
-    if (tableSessionToken) {
+    if (typeof tableSessionToken === "string" && tableSessionToken) {
       const verification = await verifyTableSessionToken(
         tableSessionToken,
         getTableSessionSecret(),
@@ -67,7 +70,7 @@ Deno.serve(async (request) => {
         waiterCall: Boolean(data.waiterCall),
       },
     });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

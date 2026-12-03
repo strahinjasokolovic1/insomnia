@@ -28,6 +28,24 @@ export function handleOptions(request: Request): Response | null {
   return null;
 }
 
-export function internalErrorResponse() {
+export class RequestError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function internalErrorResponse(error?: unknown) {
+  if (error instanceof RequestError) {
+    return jsonResponse(
+      { error: error.message, code: error.code },
+      { status: error.status },
+    );
+  }
+
   return jsonResponse({ error: "Unexpected error." }, { status: 500 });
 }

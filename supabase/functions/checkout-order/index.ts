@@ -1,5 +1,6 @@
 import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import {
+  isUuid,
   readJson,
   requireTableSession,
 } from "../_shared/request.ts";
@@ -38,7 +39,7 @@ Deno.serve(async (request) => {
     const tableUuid = session.tableUuid!;
 
     if (!Array.isArray(items) || !items.length) {
-      return jsonResponse({ error: "Cart is empty." }, { status: 400 });
+      return jsonResponse({ error: "Cart is empty.", code: "empty_cart" }, { status: 400 });
     }
     if (items.length > 50) {
       return jsonResponse({ error: "Too many different products." }, { status: 400 });
@@ -93,8 +94,12 @@ Deno.serve(async (request) => {
     const unavailableIds = productIds.filter((id) => !availableProductIds.has(id));
     if (unavailableIds.length > 0) {
       return jsonResponse(
-        { error: "Some products are no longer available." },
-        { status: 400 },
+        {
+          error: "Some products are no longer available.",
+          code: "products_unavailable",
+          unavailableIds,
+        },
+        { status: 409 },
       );
     }
 
@@ -114,7 +119,7 @@ Deno.serve(async (request) => {
     if (giftMessage !== undefined && typeof giftMessage !== "string") {
       return jsonResponse({ error: "Invalid gift message." }, { status: 400 });
     }
-    if (clientRequestId !== undefined && !/^[0-9a-f-]{36}$/i.test(clientRequestId)) {
+    if (clientRequestId !== undefined && clientRequestId !== null && !isUuid(clientRequestId)) {
       return jsonResponse({ error: "Invalid request identifier." }, { status: 400 });
     }
     const note = (specialRequests ?? "").trim().slice(0, 500);
@@ -123,8 +128,17 @@ Deno.serve(async (request) => {
     if (giftingTo) {
       const giftingTable = Number(giftingTo);
 
-      if (!Number.isFinite(giftingTable) || giftingTable <= 0) {
+      if (!Number.isSafeInteger(giftingTable) || giftingTable <= 0) {
         return jsonResponse({ error: "Invalid gifting target." }, { status: 400 });
+      }
+      if (!giftMessage?.trim()) {
+        return jsonResponse(
+          { error: "Gift message is required.", code: "gift_message_required" },
+          { status: 400 },
+        );
+      }
+      if (giftMessage.trim().length > 500) {
+        return jsonResponse({ error: "Gift message is too long." }, { status: 400 });
       }
 
       // Validate target table exists
@@ -156,11 +170,43 @@ Deno.serve(async (request) => {
     });
 
     if (orderError || !order) {
-      return internalErrorResponse();
+      return checkoutErrorResponse(orderError?.message ?? "");
     }
 
     return jsonResponse({ order });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });
+
+function checkoutErrorResponse(message: string) {
+  if (message.includes("Club session is not active")) {
+    return jsonResponse(
+      { error: "Ordering is closed right now.", code: "session_inactive" },
+      { status: 423 },
+    );
+  }
+  if (message.includes("Product unavailable")) {
+    return jsonResponse(
+      { error: "Some products are no longer available.", code: "products_unavailable" },
+      { status: 409 },
+    );
+  }
+  if (message.includes("Gift message")) {
+    return jsonResponse(
+      { error: "Gift message is required.", code: "gift_message_required" },
+      { status: 400 },
+    );
+  }
+  if (message.includes("gifting target")) {
+    return jsonResponse({ error: "Invalid gifting target." }, { status: 400 });
+  }
+  if (message.includes("Table not found")) {
+    return jsonResponse({ error: "Table not found." }, { status: 404 });
+  }
+  if (message.includes("Invalid")) {
+    return jsonResponse({ error: "Invalid order." }, { status: 400 });
+  }
+
+  return internalErrorResponse();
+}

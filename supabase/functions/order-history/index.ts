@@ -44,14 +44,16 @@ Deno.serve(async (request) => {
         "idOrder, orderKind, orderTime, recipientTableId, specialRequests, status, Item (idItem, idProduct, quantity, Product (idProduct, productName, price))",
       )
       .eq("idTable", table.idTable)
-      .order("orderTime", { ascending: false });
+      .eq("session_version", session.payload!.sessionVersion)
+      .order("orderTime", { ascending: false })
+      .limit(100);
 
     if (error) {
       return internalErrorResponse();
     }
 
     return jsonResponse({ orders: data ?? [] });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

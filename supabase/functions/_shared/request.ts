@@ -1,26 +1,45 @@
 import { getTableSessionSecret } from "./supabase.ts";
 import { createAdminClient } from "./supabase.ts";
-import { jsonResponse } from "./cors.ts";
+import { jsonResponse, RequestError } from "./cors.ts";
 import { verifyTableSessionToken } from "./table-session.ts";
 
-export async function readJson<T>(request: Request): Promise<T> {
+const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
+
+export async function readJson<T>(
+  request: Request,
+  maxBytes = DEFAULT_MAX_BODY_BYTES,
+): Promise<T> {
+  const tooLarge = new RequestError(413, "body_too_large", "Request body too large.");
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (contentLength > 1_000_000) {
-    throw new Error("Request body too large.");
-  }
+  if (contentLength > maxBytes) throw tooLarge;
 
   const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > 1_000_000) {
-    throw new Error("Request body too large.");
+  if (new TextEncoder().encode(body).byteLength > maxBytes) throw tooLarge;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    throw new RequestError(400, "invalid_json", "Request body must be JSON.");
   }
 
-  return JSON.parse(body) as T;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RequestError(400, "invalid_json", "Request body must be a JSON object.");
+  }
+
+  return parsed as T;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_RE.test(value);
 }
 
 export async function requireTableSession(
   sessionToken: string | undefined,
 ) {
-  if (!sessionToken) {
+  if (!sessionToken || typeof sessionToken !== "string") {
     return {
       error: jsonResponse(
         { error: "Missing tableSessionToken." },

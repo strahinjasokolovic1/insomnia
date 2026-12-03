@@ -49,7 +49,7 @@ Deno.serve(async (request) => {
     }
 
     return jsonResponse({ waiterCall: nextStatus });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

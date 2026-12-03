@@ -6,6 +6,9 @@ import {
 import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
+const MAX_USERNAME_LENGTH = 20;
+const MAX_DESCRIPTION_LENGTH = 180;
+
 type UpdateProfileRequest = {
   description?: string;
   tableSessionToken?: string;
@@ -26,14 +29,14 @@ Deno.serve(async (request) => {
     if (session.error) return session.error;
     const tableUuid = session.tableUuid!;
 
-    const updates: Record<string, string> = {};
+    const updates: Record<string, string | null> = {};
 
     if (typeof username === "string") {
-      updates.username = username.trim().slice(0, 40);
+      updates.username = username.trim().slice(0, MAX_USERNAME_LENGTH) || null;
     }
 
     if (typeof description === "string") {
-      updates.description = description.trim().slice(0, 180);
+      updates.description = description.trim().slice(0, MAX_DESCRIPTION_LENGTH) || null;
     }
 
     if (!Object.keys(updates).length) {
@@ -65,11 +68,27 @@ Deno.serve(async (request) => {
       .eq("idTable", table.idTable);
 
     if (updateError) {
+      if (updateError.code === "23505") {
+        return jsonResponse(
+          { error: "This name is already taken.", code: "username_taken" },
+          { status: 409 },
+        );
+      }
+      if (updateError.code === "23514") {
+        return jsonResponse(
+          { error: "Name is too long.", code: "username_too_long" },
+          { status: 400 },
+        );
+      }
       return internalErrorResponse();
     }
 
-    return jsonResponse({ success: true });
-  } catch {
-    return internalErrorResponse();
+    return jsonResponse({
+      success: true,
+      username: updates.username ?? undefined,
+      description: updates.description ?? undefined,
+    });
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

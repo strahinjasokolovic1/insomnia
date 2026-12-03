@@ -6,16 +6,9 @@ import {
 import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
-type OrderItemPriceRow = {
-  quantity?: number | string | null;
-  Product?: {
-    price?: number | string | null;
-  } | null;
-};
-
-type OrderRow = {
-  idTable: number;
-  Item?: OrderItemPriceRow[] | null;
+type TotalRow = {
+  idTable: number | string | null;
+  total: number | string | null;
 };
 
 type TableRow = {
@@ -74,31 +67,41 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Table not found." }, { status: 404 });
     }
 
+    const sessionVersion = session.payload!.sessionVersion;
     const [
-      { data: orders, error: ordersError },
+      { data: totals, error: totalsError },
       { data: tableDetails, error: tableError },
       { data: messages, error: messagesError },
-      { data: messageItems, error: messageItemsError },
     ] = await Promise.all([
-      supabase
-        .from("Orders")
-        .select("idTable, Item (quantity, Product (price))"),
+      supabase.rpc("guest_leaderboard_totals", { p_session_version: sessionVersion }),
       supabase
         .from("Table")
         .select("idTable, username, description, party_photo"),
       supabase
         .from("Orders")
-        .select("idOrder, idTable, orderKind, giftMessage, orderTime, status, recipientTableId")
+        .select("idOrder, idTable, orderKind, giftMessage, orderTime, status")
         .eq("orderKind", "gift")
-        .not("recipientTableId", "is", null)
-        .order("orderTime", { ascending: false }),
-      supabase
-        .from("Item")
-        .select("idOrder, quantity, product:Product!idProduct (productName)"),
+        .eq("recipientTableId", currentTable.idTable)
+        .eq("session_version", sessionVersion)
+        .order("orderTime", { ascending: false })
+        .limit(50),
     ]);
 
-    if (ordersError || tableError || messagesError || messageItemsError) {
+    if (totalsError || tableError || messagesError) {
       return internalErrorResponse();
+    }
+
+    const messageOrderIds = ((messages ?? []) as GiftMessageRow[]).map((message) =>
+      message.idOrder
+    );
+    let messageItems: GiftItemRow[] = [];
+    if (messageOrderIds.length) {
+      const { data, error } = await supabase
+        .from("Item")
+        .select("idOrder, quantity, product:Product!idProduct (productName)")
+        .in("idOrder", messageOrderIds);
+      if (error) return internalErrorResponse();
+      messageItems = (data ?? []) as unknown as GiftItemRow[];
     }
 
     const tablesById = new Map(
@@ -108,7 +111,7 @@ Deno.serve(async (request) => {
       ]),
     );
 
-    const itemsByOrderId = ((messageItems ?? []) as GiftItemRow[]).reduce(
+    const itemsByOrderId = messageItems.reduce(
       (acc: Record<number, GiftItemRow[]>, item) => {
         const orderId = Number(item.idOrder);
         if (!acc[orderId]) acc[orderId] = [];
@@ -118,13 +121,9 @@ Deno.serve(async (request) => {
       {},
     );
 
-    const spendingMap = ((orders ?? []) as OrderRow[]).reduce(
-      (acc: Record<number, number>, order) => {
-        const orderTotal = (order.Item ?? []).reduce((sum: number, item) => {
-          return sum +
-            (Number(item.Product?.price ?? 0) * Number(item.quantity ?? 0));
-        }, 0);
-        acc[Number(order.idTable)] = (acc[Number(order.idTable)] ?? 0) + orderTotal;
+    const spendingMap = ((totals ?? []) as TotalRow[]).reduce(
+      (acc: Record<number, number>, row) => {
+        acc[Number(row.idTable)] = Number(row.total ?? 0);
         return acc;
       },
       {},
@@ -148,10 +147,7 @@ Deno.serve(async (request) => {
       }));
 
     const filteredMessages = ((messages ?? []) as GiftMessageRow[])
-      .filter((message) =>
-        Number(message.recipientTableId) === Number(currentTable.idTable) &&
-        message.giftMessage
-      )
+      .filter((message) => message.giftMessage)
       .map((message) => ({
         idOrder: message.idOrder,
         orderKind: message.orderKind ?? null,
@@ -175,7 +171,7 @@ Deno.serve(async (request) => {
       leaderboard,
       messages: filteredMessages,
     });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

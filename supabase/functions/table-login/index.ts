@@ -1,5 +1,5 @@
 import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
-import { readJson } from "../_shared/request.ts";
+import { isUuid, readJson } from "../_shared/request.ts";
 import {
   createAdminClient,
   getPinPepper,
@@ -97,6 +97,9 @@ Deno.serve(async (request) => {
         { error: "Missing tableUuid or pin." },
         { status: 400 },
       );
+    }
+    if (!isUuid(tableUuid) || typeof pin !== "string") {
+      return jsonResponse({ error: "Invalid tableUuid or pin." }, { status: 400 });
     }
     if (!/^\d{4}$/.test(pin)) {
       return jsonResponse({ error: "PIN must contain exactly four digits." }, { status: 400 });
@@ -201,7 +204,7 @@ Deno.serve(async (request) => {
       },
       tableSessionToken,
     });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

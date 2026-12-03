@@ -1,7 +1,6 @@
 import { handleOptions, internalErrorResponse, jsonResponse } from "../_shared/cors.ts";
 import { readJson, requireTableSession } from "../_shared/request.ts";
-import { enforceSourceRateLimit } from "../_shared/rate-limit.ts";
-import { getSourceKey } from "../_shared/source-key.ts";
+import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 type ProductHistoryRow = {
@@ -21,10 +20,29 @@ type ProductRow = {
   slika?: string | null;
 };
 
-type OrderItemAggregateRow = {
-  idProduct: number | string | null;
-  quantity: number | string | null;
+type ProductTotalRow = {
+  idProduct: number | string;
+  numOfOrders: number | string | null;
 };
+
+function belgradeDate(date: Date) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      day: "numeric",
+      month: "numeric",
+      timeZone: "Europe/Belgrade",
+      year: "numeric",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+
+  return {
+    day: Number(parts.day),
+    month: Number(parts.month),
+    year: Number(parts.year),
+  };
+}
 
 type CatalogRequest = {
   tableSessionToken?: string;
@@ -39,11 +57,11 @@ Deno.serve(async (request) => {
     const session = await requireTableSession(tableSessionToken);
     if (session.error) return session.error;
 
-    const sourceKey = await getSourceKey(request);
-    const rateLimitError = await enforceSourceRateLimit({
+    // Per table, not per device: guests behind the club's Wi-Fi share one IP.
+    const rateLimitError = await enforceTableRateLimit({
       action: "get_catalog",
-      limit: 90,
-      sourceKey,
+      limit: 60,
+      tableUuid: session.tableUuid!,
       windowSeconds: 60,
     });
     if (rateLimitError) return rateLimitError;
@@ -58,10 +76,11 @@ Deno.serve(async (request) => {
       return internalErrorResponse();
     }
 
-    const now = new Date();
-    const currentDay = now.getUTCDate();
-    const currentMonth = now.getUTCMonth() + 1;
-    const currentYear = now.getUTCFullYear();
+    const {
+      day: currentDay,
+      month: currentMonth,
+      year: currentYear,
+    } = belgradeDate(new Date());
 
     let query = supabase
       .from("ProductHistory")
@@ -104,33 +123,23 @@ Deno.serve(async (request) => {
     );
 
     if (hottestStats.length === 0) {
-      const { data: orderItems, error: orderItemsError } = await supabase
-        .from("Item")
-        .select("idProduct, quantity");
+      // All-time totals, kept up to date by a trigger on finished orders.
+      const { data: productTotals, error: productTotalsError } = await supabase
+        .from("Product")
+        .select("idProduct, numOfOrders")
+        .eq("available", true)
+        .gt("numOfOrders", 0)
+        .order("numOfOrders", { ascending: false })
+        .limit(8);
 
-      if (orderItemsError) {
+      if (productTotalsError) {
         return internalErrorResponse();
       }
 
-      hottestStats = ((orderItems ?? []) as OrderItemAggregateRow[]).reduce(
-        (acc: { idProduct: number; numOfOrders: number }[], item) => {
-          const idProduct = Number(item.idProduct ?? 0);
-          if (!idProduct) return acc;
-
-          const existing = acc.find((entry) => entry.idProduct === idProduct);
-          if (existing) {
-            existing.numOfOrders += Number(item.quantity ?? 0);
-          } else {
-            acc.push({
-              idProduct,
-              numOfOrders: Number(item.quantity ?? 0),
-            });
-          }
-
-          return acc;
-        },
-        [],
-      ).sort((left, right) => right.numOfOrders - left.numOfOrders);
+      hottestStats = ((productTotals ?? []) as ProductTotalRow[]).map((row) => ({
+        idProduct: Number(row.idProduct),
+        numOfOrders: Number(row.numOfOrders ?? 0),
+      }));
     }
 
     const availableProductIds = new Set(
@@ -158,7 +167,7 @@ Deno.serve(async (request) => {
         slika: product.slika ?? null,
       })),
     });
-  } catch {
-    return internalErrorResponse();
+  } catch (error) {
+    return internalErrorResponse(error);
   }
 });

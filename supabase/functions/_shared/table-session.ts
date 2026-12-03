@@ -64,6 +64,17 @@ export async function verifyTableSessionToken(
   token: string,
   secret: string,
 ) {
+  try {
+    return await verifyTableSessionTokenUnsafe(token, secret);
+  } catch {
+    return { valid: false, reason: "Malformed session token.", payload: null };
+  }
+}
+
+async function verifyTableSessionTokenUnsafe(
+  token: string,
+  secret: string,
+) {
   const [payloadBase64, signatureBase64] = token.split(".");
 
   if (!payloadBase64 || !signatureBase64) {
@@ -87,6 +98,7 @@ export async function verifyTableSessionToken(
   const payload = JSON.parse(payloadJson) as Partial<TableSessionPayload>;
 
   if (
+    !payload ||
     typeof payload.tableUuid !== "string" ||
     typeof payload.sessionVersion !== "number" ||
     !Number.isSafeInteger(payload.sessionVersion) ||
