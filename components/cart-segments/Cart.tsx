@@ -1,14 +1,16 @@
 "use client";
 import { useCart } from '../../context/CartContext';
 import { supabase } from '../../utils/supabase/client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSwipeable } from 'react-swipeable';
 import OrderHistory from './OrderHistory';
 import { CartIcon, HandIcon, XIcon } from '../ui-icons';
 
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../../utils/storageKeys';
-import type { CartItem, OrderHistoryEntry, OrderHistoryItem } from '../../utils/types';
+import type { CartItem, OrderHistoryEntry, OrderHistoryItem, Product } from '../../utils/types';
+import { notifySessionExpired, readFunctionError } from '../../utils/functionError';
+import { isGiftOrder } from '../../utils/orders';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 const COLLAPSED_HEIGHT = 56;
@@ -16,6 +18,7 @@ const WAITER_SIZE = 56;
 const DOCK_GAP = 10;
 
 type CartProps = {
+  products: Product[];
   tableId: string | null;
   isWaiterCalled: boolean;
   isTogglingWaiter: boolean;
@@ -23,7 +26,7 @@ type CartProps = {
   onOpenChange?: (isOpen: boolean) => void; // DODATO
 };
 
-export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter, onOpenChange }: CartProps) {
+export default function Cart({ products, tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter, onOpenChange }: CartProps) {
   const { cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
   const [orderHistory, setOrderHistory] = useState<OrderHistoryEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -32,6 +35,20 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   const [giftMessage, setGiftMessage] = useState("");
   const [giftingTo, setGiftingTo] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; tone: 'error' | 'info' } | null>(null);
+
+  // One id per distinct order: a retry after a lost response reuses it, so
+  // the server returns the order it already created instead of a duplicate.
+  const pendingRequestId = useRef<string | null>(null);
+  const orderFingerprint = useMemo(
+    () => JSON.stringify([cart.map((item) => [item.idProduct, item.quantity]), specialRequests, giftMessage, giftingTo]),
+    [cart, specialRequests, giftMessage, giftingTo],
+  );
+  useEffect(() => {
+    pendingRequestId.current = null;
+  }, [orderFingerprint]);
+
+  const isGiftMessageMissing = Boolean(giftingTo) && !giftMessage.trim();
 
   const ukupnaCena = cart.reduce((sum: number, item) => sum + (item.price * item.quantity), 0);
   const poslednjaStavka = cart.length > 0 ? cart[cart.length - 1] : null;
@@ -55,7 +72,11 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
     const { data, error } = await supabase.functions.invoke('order-history', {
       body: { tableSessionToken },
     });
-    if (!error && data?.orders) setOrderHistory(data.orders as OrderHistoryEntry[]);
+    if (!error && data?.orders) {
+      setOrderHistory(data.orders as OrderHistoryEntry[]);
+      return;
+    }
+    if (error && (await readFunctionError(error)).status === 401) notifySessionExpired();
   }, []);
 
   useEffect(() => {
@@ -108,27 +129,46 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
   }, [isOpen]);
 
   const handleRepeatOrder = (orderItems: OrderHistoryItem[]) => {
-    const itemsToRepeat = orderItems
-      .filter((item) => item.Product != null)
-      .map((item) => ({
-        idProduct: item.idProduct,
-        productName: item.Product!.productName,
-        price: item.Product!.price,
+    // Repeat with today's menu: current prices, and only what is still served.
+    const productsById = new Map(products.map((product) => [Number(product.idProduct), product]));
+    const itemsToRepeat: CartItem[] = [];
+    let skipped = 0;
+
+    for (const item of orderItems) {
+      const product = productsById.get(Number(item.idProduct));
+      if (!product) {
+        skipped += 1;
+        continue;
+      }
+      itemsToRepeat.push({
+        idProduct: product.idProduct,
+        productName: product.productName,
+        price: product.price,
         quantity: item.quantity,
-      }));
+      });
+    }
 
     replaceCart(itemsToRepeat);
+    setNotice(skipped
+      ? { text: itemsToRepeat.length ? 'Neki proizvodi vise nisu dostupni i preskoceni su.' : 'Nijedan proizvod iz te porudzbine vise nije dostupan.', tone: 'info' }
+      : null);
     setActiveTab('cart');
     setIsOpen(true);
   };
 
   const handleCheckout = async () => {
     if (cart.length === 0 || isSubmitting) return;
+    if (isGiftMessageMissing) {
+      setNotice({ text: 'Napisite poruku uz poklon.', tone: 'error' });
+      return;
+    }
     setIsSubmitting(true);
+    setNotice(null);
 
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (!tableSessionToken) {
       setIsSubmitting(false);
+      notifySessionExpired();
       return;
     }
 
@@ -136,7 +176,8 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
       idProduct: item.idProduct,
       quantity: item.quantity,
     }));
-    const clientRequestId = crypto.randomUUID();
+    pendingRequestId.current ??= crypto.randomUUID();
+    const clientRequestId = pendingRequestId.current;
 
     const { data, error } = await supabase.functions.invoke('checkout-order', {
       body: {
@@ -151,15 +192,30 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
 
     if (error || !data?.order) {
       setIsSubmitting(false);
-      return alert("Greska pri slanju.");
+      const failure = await readFunctionError(error);
+      if (failure.status === 401) {
+        notifySessionExpired();
+        return;
+      }
+      if (failure.code === 'products_unavailable') {
+        const unavailableIds = Array.isArray(failure.data?.unavailableIds)
+          ? (failure.data.unavailableIds as unknown[]).map(Number)
+          : [];
+        unavailableIds.forEach((id) => deleteFromCart(id));
+        window.dispatchEvent(new CustomEvent('catalog-stale'));
+      }
+      setNotice({ text: failure.message, tone: 'error' });
+      return;
     }
 
     localStorage.removeItem(STORAGE_GIFTING_TO);
     localStorage.removeItem(STORAGE_GIFTING_NAME);
     window.dispatchEvent(new CustomEvent('gifting-changed'));
+    pendingRequestId.current = null;
     clearCart();
     setSpecialRequests("");
     setGiftMessage("");
+    setNotice(null);
     await fetchOrderHistory();
     setActiveTab('history');
     setIsSubmitting(false);
@@ -177,7 +233,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
     return Math.round(window.innerHeight * 0.68);
   };
 
-  const poslednjaPorudzbina = orderHistory[0] ?? null;
+  const poslednjaPorudzbina = orderHistory.find((order) => !isGiftOrder(order)) ?? null;
   const accentColor = giftingTo ? "text-pink-500" : "text-[var(--blue)]";
   const accentBg = giftingTo ? "bg-pink-600" : "bg-[var(--blue)]";
   const accentSoft = giftingTo ? "bg-pink-500/10 border-pink-500/20" : "bg-blue-500/10 border-blue-500/20";
@@ -446,8 +502,17 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
                           placeholder="Poruka za primaoca poklona..."
                           className="mb-4 h-24 w-full resize-none rounded-[1.2rem] border border-pink-500/20 bg-[var(--panel)] p-4 text-base text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-soft)] focus:border-pink-500/50"
                           maxLength={500}
-                          required
+                          aria-required
                         />
+                      )}
+
+                      {notice && (
+                        <p
+                          role={notice.tone === 'error' ? 'alert' : 'status'}
+                          className={`mb-4 rounded-[1rem] px-3 py-2 text-sm font-medium ${notice.tone === 'error' ? 'bg-red-500/10 text-[var(--red)]' : 'bg-amber-500/10 text-amber-500'}`}
+                        >
+                          {notice.text}
+                        </p>
                       )}
 
                       <div className="mb-4 flex items-center justify-between px-2">
@@ -459,7 +524,7 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
 
                       <button
                         onClick={handleCheckout}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || isGiftMessageMissing}
                         className={`w-full rounded-[1.3rem] py-5 text-lg font-black uppercase italic text-white shadow-lg transition-all active:scale-95 disabled:opacity-50 ${accentBg}`}
                       >
                         {isSubmitting ? "Slanje..." : giftingTo ? "Posalji poklon" : "Poruci"}
@@ -467,8 +532,11 @@ export default function Cart({ tableId, isWaiterCalled, isTogglingWaiter, onTogg
                     </motion.div>
                   </div>
                 ) : (
-                  <div className="flex min-h-full flex-1 items-center justify-center px-4 text-center">
+                  <div className="flex min-h-full flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
                     <p className="text-base font-medium text-[var(--text)]">Korpa je trenutno prazna.</p>
+                    {notice && (
+                      <p role="status" className="text-sm font-medium text-amber-500">{notice.text}</p>
+                    )}
                   </div>
                 )
               ) : (

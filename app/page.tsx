@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '../utils/supabase/client';
-import { CartProvider } from '../context/CartContext';
+import { CartProvider, useCart } from '../context/CartContext';
 import Menu from '../components/Menu';
 import Cart from '../components/cart-segments/Cart';
 import Leaderboard from '../components/Leaderboard';
@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { motion, PanInfo } from 'framer-motion';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
+import { readFunctionError, SESSION_EXPIRED_EVENT } from '../utils/functionError';
 import type { HottestStat, Product } from '../utils/types';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
@@ -19,7 +20,10 @@ const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 export default function Home() {
   return (
     <Suspense fallback={<div className="flex h-screen items-center justify-center p-8 text-center text-base font-semibold italic text-[var(--text)]">Ucitavanje...</div>}>
-      <RestaurantContent />
+      {/* Above the login gate, so the cart survives an expired session and a new login. */}
+      <CartProvider>
+        <RestaurantContent />
+      </CartProvider>
     </Suspense>
   );
 }
@@ -42,6 +46,22 @@ function RestaurantContent() {
   const [swipeProgress, setSwipeProgress] = useState(0); // 0 do 1 (za preview)
 
   const searchParams = useSearchParams();
+  const { syncWithCatalog } = useCart();
+
+  useEffect(() => {
+    if (products.length) syncWithCatalog(products);
+  }, [products, syncWithCatalog]);
+
+  const expireSession = useCallback(() => {
+    sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    setIsAuthenticated(false);
+    setPinError("Sesija je istekla. Prijavite se ponovo.");
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(SESSION_EXPIRED_EVENT, expireSession);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expireSession);
+  }, [expireSession]);
 
   // Praćenje gesta prevlačenja po ekranu u realnom vremenu
   const handlePan = (_: any, info: PanInfo) => {
@@ -109,11 +129,15 @@ function RestaurantContent() {
     if (!error && data?.products) {
       setProducts(data.products);
       setHottestStats(data.hottestStats ?? []);
-    } else if (error) {
-      sessionStorage.removeItem(SESSION_TOKEN_KEY);
-      setIsAuthenticated(false);
+      return;
     }
-  }, []);
+    if (!error) return;
+
+    // Only an invalid session logs the table out. Rate limits and network
+    // errors keep the menu that is already on screen.
+    const { status } = await readFunctionError(error);
+    if (status === 401) expireSession();
+  }, [expireSession]);
 
   const toggleWaiterCall = async () => {
     const currentUuid = sessionStorage.getItem(STORAGE_TABLE_UUID);
@@ -131,6 +155,7 @@ function RestaurantContent() {
 
       if (error || !data) {
         setIsWaiterCalled(prevStatus);
+        if (error && (await readFunctionError(error)).status === 401) expireSession();
       } else if (typeof data.waiterCall === 'boolean') {
         setIsWaiterCalled(data.waiterCall);
       }
@@ -203,6 +228,8 @@ function RestaurantContent() {
       }, 250);
     };
 
+    window.addEventListener('catalog-stale', scheduleCatalogRefresh);
+
     const catalogChannel = supabase
       .channel('catalog', { config: { private: false } })
       .on('broadcast', { event: 'refresh' }, () => {
@@ -224,6 +251,7 @@ function RestaurantContent() {
 
     return () => {
       window.clearTimeout(catalogRefreshTimer);
+      window.removeEventListener('catalog-stale', scheduleCatalogRefresh);
       void supabase.removeChannel(catalogChannel);
       if (tableChannel) void supabase.removeChannel(tableChannel);
     };
@@ -257,7 +285,11 @@ function RestaurantContent() {
         setIsAuthenticated(true);
         await fetchProductsWithCategories();
       } else {
-        setPinError("Pogresan PIN!");
+        const { status, message } = await readFunctionError(error);
+        if (status === 401) setPinError("Pogresan PIN!");
+        else if (status === 400) setPinError("PIN mora imati tacno 4 cifre.");
+        else if (status === 429) setPinError("Previse pogresnih pokusaja. Pokusajte ponovo za 5 minuta.");
+        else setPinError(message);
       }
     } finally {
       setIsVerifying(false);
@@ -280,7 +312,6 @@ function RestaurantContent() {
   const currentScale = 1 - swipeProgress * 0.05;
 
   return (
-    <CartProvider>
       <motion.div 
         onPan={handlePan}
         onPanEnd={handlePanEnd}
@@ -314,6 +345,7 @@ function RestaurantContent() {
             <aside className="relative z-10 order-1 w-full lg:order-2 lg:w-96">
               <div className="sticky top-28">
                 <Cart
+                  products={products}
                   tableId={realTableId}
                   isWaiterCalled={isWaiterCalled}
                   isTogglingWaiter={isTogglingWaiter}
@@ -327,7 +359,6 @@ function RestaurantContent() {
 
         <div className="h-20 lg:hidden"></div>
       </motion.div>
-    </CartProvider>
   );
 }
 

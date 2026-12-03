@@ -1,5 +1,6 @@
 "use client";
 import type { OrderHistoryEntry, OrderHistoryItem } from '../../utils/types';
+import { isGiftOrder } from '../../utils/orders';
 
 interface OrderHistoryProps {
   orders: OrderHistoryEntry[];
@@ -7,8 +8,6 @@ interface OrderHistoryProps {
 }
 
 export default function OrderHistory({ orders, handleRepeatOrder }: OrderHistoryProps) {
-  const isGiftOrder = (order: OrderHistoryEntry) => order.orderKind === 'gift' || order.recipientTableId != null;
-
   if (orders.length === 0) {
     return (
       <div className="flex h-44 flex-col items-center justify-center text-center leading-relaxed">

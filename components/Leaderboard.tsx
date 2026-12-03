@@ -7,9 +7,26 @@ import { supabase } from '../utils/supabase/client';
 import { CameraIcon, ChatIcon, GiftIcon, PencilIcon, RefreshIcon, TrophyIcon, XIcon } from './ui-icons';
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 import { motion, PanInfo } from 'framer-motion';
+import { notifySessionExpired, readFunctionError } from '../utils/functionError';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 const SELECTED_LEADERBOARD_TABLE_KEY = 'leaderboard_selected_table_id';
+const MAX_USERNAME_LENGTH = 20;
+const MAX_DESCRIPTION_LENGTH = 180;
+const MAX_PHOTO_SIDE = 720;
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
 
 interface LeaderboardEntry {
   idTable: number;
@@ -65,7 +82,8 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
   const [newUsername, setNewUsername] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [mounted, setMounted] = useState(false);
-  const [photoVersion, setPhotoVersion] = useState(0);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
   const [isCameraLoading, setIsCameraLoading] = useState(false);
@@ -78,8 +96,9 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
   const storageUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/party-photos/`;
   const currentTableEntry = data.find((entry) => isSameTable(entry.idTable, currentTableId)) ?? null;
   const triggerLabel = currentTableEntry?.username?.trim() || (currentTableId ? `Sto #${currentTableId}` : 'Leaderboard');
+  // Every upload gets a new file name, so the URL itself busts caches.
   const triggerPhoto = currentTableEntry?.party_photo
-    ? `${storageUrl}${currentTableEntry.party_photo}?t=${photoVersion}`
+    ? `${storageUrl}${currentTableEntry.party_photo}`
     : null;
   const viewingOwnTable = Boolean(selectedEntry && isSameTable(selectedEntry.idTable, currentTableId));
   const rankedEntries = data
@@ -98,7 +117,6 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
 
   useEffect(() => {
     queueMicrotask(() => {
-      setPhotoVersion(Date.now());
       setMounted(true);
     });
   }, []);
@@ -134,6 +152,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
     setActiveView('profile');
     setIsEditingUsername(false);
     setIsEditingDesc(false);
+    setProfileError(null);
     stopCamera();
   }, [pinSelectedTable, stopCamera]);
 
@@ -158,6 +177,10 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
     const { data, error } = await supabase.functions.invoke('leaderboard-data', {
       body: { tableSessionToken },
     });
+    if (error && (await readFunctionError(error)).status === 401) {
+      notifySessionExpired();
+      return;
+    }
     if (error || !data) return;
 
     const finalData: LeaderboardEntry[] = data.leaderboard ?? [];
@@ -224,6 +247,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
   }, [openLeaderboard, closeLeaderboard]);
 
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
+    setProfileError(null);
     setIsCameraLoading(true);
     setShowCamera(true);
 
@@ -248,6 +272,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
     } catch {
       setShowCamera(false);
       setIsCameraLoading(false);
+      setProfileError('Kamera nije dostupna. Dozvolite pristup kameri u pregledacu.');
     }
   };
 
@@ -257,57 +282,74 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
     void startCamera(nextMode);
   };
 
+  const uploadPhoto = async (canvas: HTMLCanvasElement) => {
+    // WebP where the browser can encode it (Safari cannot), JPEG otherwise.
+    let blob = await canvasToBlob(canvas, 'image/webp', 0.8);
+    if (!blob || blob.type !== 'image/webp') {
+      blob = await canvasToBlob(canvas, 'image/jpeg', 0.82);
+    }
+    if (!blob) throw new Error('Slika nije mogla da se obradi.');
+
+    const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!tableSessionToken) {
+      notifySessionExpired();
+      return false;
+    }
+
+    const imageBase64 = await blobToDataUrl(blob);
+    const { error } = await supabase.functions.invoke('upload-party-photo', {
+      body: { tableSessionToken, imageBase64 },
+    });
+
+    if (error) {
+      const failure = await readFunctionError(error);
+      if (failure.status === 401) {
+        notifySessionExpired();
+        return false;
+      }
+      throw new Error(failure.message);
+    }
+
+    return true;
+  };
+
   const captureAndUpload = async () => {
-    if (!videoRef.current || !canvasRef.current || !currentTableId) return;
+    if (!videoRef.current || !canvasRef.current || !currentTableId || isUploading) return;
     setIsUploading(true);
+    setProfileError(null);
 
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // Downscale: a phone camera frame is several MB, the leaderboard shows ~250px.
+    const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       setIsUploading(false);
+      setProfileError('Slika nije mogla da se obradi.');
       return;
     }
 
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (facingMode === "user") {
       ctx.translate(canvas.width, 0);
       ctx.scale(-1, 1);
     }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    ctx.drawImage(video, 0, 0);
-
-    canvas.toBlob(async (blob) => {
-      if (!blob) {
-        setIsUploading(false);
-        return;
+    try {
+      const uploaded = await uploadPhoto(canvas);
+      if (uploaded) {
+        stopCamera();
+        void fetchLeaderboard();
       }
-
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const imageBase64 = reader.result as string;
-        const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-        if (!tableSessionToken) {
-          setIsUploading(false);
-          return;
-        }
-
-        const { error } = await supabase.functions.invoke('upload-party-photo', {
-          body: { tableSessionToken, imageBase64 },
-        });
-
-        if (!error) {
-          setPhotoVersion(Date.now());
-          stopCamera();
-          void fetchLeaderboard();
-        }
-
-        setIsUploading(false);
-      };
-      reader.readAsDataURL(blob);
-    }, 'image/webp', 0.8);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Slanje slike nije uspelo.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleSendDrink = () => {
@@ -320,23 +362,37 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
   };
 
   const handleUpdateProfile = async (field: 'username' | 'description', value: string) => {
-    if (!currentTableId) return;
+    if (!currentTableId || isSavingProfile) return;
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!tableSessionToken) return;
+    if (!tableSessionToken) {
+      notifySessionExpired();
+      return;
+    }
 
+    setIsSavingProfile(true);
+    setProfileError(null);
     const { error } = await supabase.functions.invoke('update-profile', {
       body: { tableSessionToken, [field]: value },
     });
+    setIsSavingProfile(false);
 
-    if (!error) {
-      setIsEditingUsername(false);
-      setIsEditingDesc(false);
-      void fetchLeaderboard();
+    if (error) {
+      const failure = await readFunctionError(error);
+      if (failure.status === 401) {
+        notifySessionExpired();
+        return;
+      }
+      setProfileError(failure.message);
+      return;
     }
+
+    setIsEditingUsername(false);
+    setIsEditingDesc(false);
+    void fetchLeaderboard();
   };
 
   const photoSrc = (entry: LeaderboardEntry) =>
-    entry.party_photo ? `${storageUrl}${entry.party_photo}?t=${photoVersion}` : null;
+    entry.party_photo ? `${storageUrl}${entry.party_photo}` : null;
 
   const renderTableRow = (entry: LeaderboardEntry, options: { pinned?: boolean; onClick?: () => void }) => {
     const src = photoSrc(entry);
@@ -519,6 +575,11 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                   <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
                 </div>
               )}
+              {profileError && (
+                <p role="alert" className="absolute inset-x-6 top-8 z-20 rounded-[1rem] bg-red-600/90 px-3 py-2 text-center text-sm font-medium text-white">
+                  {profileError}
+                </p>
+              )}
               <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`} />
               <div className="absolute inset-x-0 bottom-12 flex items-center justify-around px-10">
                 <button type="button" onClick={stopCamera} className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md active:scale-90">
@@ -571,16 +632,17 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                         autoFocus
                         className="rounded-2xl border-2 border-[var(--blue)] bg-[var(--panel)] p-3 text-center text-2xl font-semibold text-[var(--text)] outline-none"
                         value={newUsername}
+                        maxLength={MAX_USERNAME_LENGTH}
                         onChange={(e) => setNewUsername(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') void handleUpdateProfile('username', newUsername);
                         }}
                       />
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setIsEditingUsername(false)} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text-soft)]">
+                        <button type="button" onClick={() => { setIsEditingUsername(false); setProfileError(null); }} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text-soft)]">
                           Otkazi
                         </button>
-                        <button type="button" onClick={() => void handleUpdateProfile('username', newUsername)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-sm font-medium text-white">
+                        <button type="button" disabled={isSavingProfile} onClick={() => void handleUpdateProfile('username', newUsername)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
                           Sacuvaj
                         </button>
                       </div>
@@ -599,6 +661,12 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                   )}
                 </div>
 
+                {profileError && viewingOwnTable && (
+                  <p role="alert" className="mb-4 w-full max-w-sm rounded-[1rem] bg-red-500/10 px-3 py-2 text-center text-sm font-medium text-[var(--red)]">
+                    {profileError}
+                  </p>
+                )}
+
                 <div className="mb-4 flex w-full max-w-sm flex-col items-center gap-4 text-center">
                   {isEditingDesc ? (
                     <>
@@ -606,13 +674,14 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                         autoFocus
                         className="h-28 w-full resize-none rounded-[1.6rem] border-2 border-[var(--blue)] bg-[var(--panel)] p-5 text-center text-base font-medium italic text-[var(--text-soft)] outline-none"
                         value={newDesc}
+                        maxLength={MAX_DESCRIPTION_LENGTH}
                         onChange={(e) => setNewDesc(e.target.value)}
                       />
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setIsEditingDesc(false)} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text-soft)]">
+                        <button type="button" onClick={() => { setIsEditingDesc(false); setProfileError(null); }} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text-soft)]">
                           Otkazi
                         </button>
-                        <button type="button" onClick={() => void handleUpdateProfile('description', newDesc)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-sm font-medium text-white">
+                        <button type="button" disabled={isSavingProfile} onClick={() => void handleUpdateProfile('description', newDesc)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
                           Sacuvaj
                         </button>
                       </div>

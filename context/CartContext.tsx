@@ -1,6 +1,6 @@
 "use client";
 import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
-import type { CartItem } from '../utils/types';
+import type { CartItem, Product } from '../utils/types';
 
 type CartContextValue = {
   addToCart: (product: Omit<CartItem, 'quantity'> | CartItem) => void;
@@ -9,6 +9,7 @@ type CartContextValue = {
   deleteFromCart: (idProduct: number) => void;
   removeFromCart: (idProduct: number) => void;
   replaceCart: (newItems: CartItem[]) => void;
+  syncWithCatalog: (products: Product[]) => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -27,7 +28,12 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
             : item
         );
       }
-      return [...prevCart, { ...product, idProduct: productId, quantity: 1 }];
+      return [...prevCart, {
+        idProduct: productId,
+        price: product.price,
+        productName: product.productName,
+        quantity: 1,
+      }];
     });
   }, []);
 
@@ -53,9 +59,31 @@ export const CartProvider = ({ children }: { children: React.ReactNode }) => {
     setCart(prev => prev.filter(item => item.idProduct !== idProduct));
   }, []);
 
+  // Drops products that are no longer on the menu and refreshes names and
+  // prices, so the cart never shows a total the server will not charge.
+  const syncWithCatalog = useCallback((products: Product[]) => {
+    const byId = new Map(products.map((product) => [Number(product.idProduct), product]));
+    setCart(prev => {
+      let changed = false;
+      const next = prev.flatMap((item) => {
+        const product = byId.get(Number(item.idProduct));
+        if (!product) {
+          changed = true;
+          return [];
+        }
+        if (product.price !== item.price || product.productName !== item.productName) {
+          changed = true;
+          return [{ ...item, price: product.price, productName: product.productName }];
+        }
+        return [item];
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
   const value = useMemo(() => ({
-    cart, addToCart, removeFromCart, clearCart, deleteFromCart, replaceCart
-  }), [cart, addToCart, removeFromCart, clearCart, deleteFromCart, replaceCart]);
+    cart, addToCart, removeFromCart, clearCart, deleteFromCart, replaceCart, syncWithCatalog
+  }), [cart, addToCart, removeFromCart, clearCart, deleteFromCart, replaceCart, syncWithCatalog]);
 
   return (
     <CartContext.Provider value={value}>
