@@ -26,7 +26,7 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="group flex h-12 w-12 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--panel)] text-[var(--text)] shadow-[var(--soft-shadow)] backdrop-blur-2xl transition-all hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:bg-[var(--panel-2)]"
+      className="group flex h-12 w-12 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--panel)] text-[var(--text)] shadow-[var(--soft-shadow)] backdrop-blur-2xl transition-all active:scale-[0.94]"
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
     >
       {isDark ? (

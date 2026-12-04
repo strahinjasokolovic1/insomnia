@@ -51,10 +51,10 @@ function CollapsedCartContent({ hasItems, poslednjaPorudzbina, poslednjaStavka, 
                         className="flex items-center w-full ml-3 mr-3 text-[14px] leading-tight font-medium"
                     >
                         <div className="inline-flex items-center gap-2 pr-2">
-                            <div className="flex bg-blue-500/10 h-7 w-7.5 rounded-xl items-center justify-center">
+                            <div className="flex bg-blue-500/15 h-7 w-7.5 rounded-[10px] items-center justify-center">
                                 <ShoppingCartIcon strokeWidth={2.6} className="h-4 w-4 text-[var(--blue)]"/>
                             </div>
-                            <span className="text-[var(--text)] font-black uppercase text-xs">
+                            <span className="text-[var(--text)] font-semibold text-[13px]">
                                 Korpa
                             </span>
                         </div>
@@ -69,27 +69,27 @@ function CollapsedCartContent({ hasItems, poslednjaPorudzbina, poslednjaStavka, 
                         className="flex items-center justify-between w-full ml-3 mr-3 text-[14px] leading-tight font-medium"
                     >
                         <div className="inline-flex items-center gap-2 pr-2">
-                            <div className="flex bg-blue-500/10 h-7 w-7.5 rounded-xl items-center justify-center">
+                            <div className="flex bg-blue-500/15 h-7 w-7.5 rounded-[10px] items-center justify-center">
                                 <ShoppingCartIcon strokeWidth={2.6} className="h-4 w-4 text-[var(--blue)]"/>
                             </div>
                             
                             <div className="flex flex-col">
-                                <span className="text-[11px] opacity-70">
-                                    Poslednja porudzbina
+                                <span className="text-[11px] text-[var(--text-soft)]">
+                                    Poslednja porudžbina
                                 </span>
-                                <span className="text-[var(--text)] font-black uppercase text-xs">
+                                <span className="text-[var(--text)] font-semibold text-xs">
                                     #{poslednjaPorudzbina?.idOrder.toString().slice(-4)}
                                 </span>
                             </div>
                         </div>
-                        <button className="flex items-center bg-[var(--blue)] h-7 px-3 rounded-xl"
+                        <button className="flex items-center bg-[var(--blue)] h-7 px-3 rounded-[10px] text-white active:scale-[0.97]"
                             type = "button"
                             onClick = {(e) => {
                                 e.stopPropagation();
                                 repeatOrder(poslednjaPorudzbina?.Item);
                             }}
                         >
-                            <span className="text-xs font-semibold pt-0.5 uppercase">
+                            <span className="text-xs font-semibold pt-0.5">
                                 Ponovi
                             </span>
                         </button>
@@ -117,17 +117,17 @@ function CollapsedCartContent({ hasItems, poslednjaPorudzbina, poslednjaStavka, 
                                     className="absolute -mx-[12px] -mt-[14px] px-[24px] pb-[56px] bg-transparent"
                                 />
                                 
-                                <div className="flex bg-red-500/12 h-7 w-7.5 rounded-xl items-center justify-center">
+                                <div className="flex bg-red-500/15 h-7 w-7.5 rounded-[10px] items-center justify-center">
                                     <RemoveIcon strokeWidth={2.6} className="h-4 w-4 text-[var(--red)]"/>
                                 </div>
                             </div>
                             <div className="flex flex-col">
-                                <span className="text-[var(--blue)] text-[11px]">
+                                <span className="text-[var(--text-soft)] text-[11px]">
                                     Poslednje dodato
                                 </span>
 
                                 <AnimatePresence mode="wait" initial={false}>
-                                    <motion.span className="text-[var(--text)] font-black uppercase text-xs"
+                                    <motion.span className="text-[var(--text)] font-semibold text-xs"
                                         key={poslednjaStavka?.idProduct}
                                         initial = {{ opacity: 0 }}
                                         animate = {{opacity: 1 }}
@@ -140,14 +140,14 @@ function CollapsedCartContent({ hasItems, poslednjaPorudzbina, poslednjaStavka, 
                             </div>
                         </div>
                 
-                        <motion.div className="flex items-center justify-center bg-[var(--blue)] h-7 px-3 rounded-xl"
+                        <motion.div className="flex items-center justify-center bg-[var(--blue)] h-7 px-3 rounded-[10px]"
                             layout
                             transition={{ duration: 0.1, ease: "easeInOut" }}
                         >
-                            <motion.div className="flex text-xs font-black uppercase text-[var(--white)] pt-0.5 items-center justify-center gap-0.5"
+                            <motion.div className="flex text-xs font-semibold tabular-nums text-[var(--white)] pt-0.5 items-center justify-center gap-0.5"
                                 layout="position"
                             >
-                                <div>{ukupnaCena}</div> <span className="text-[10px] opacity-70">rsd</span>
+                                <div>{ukupnaCena}</div> <span className="text-[10px] opacity-70">RSD</span>
                             </motion.div>
                         </motion.div>
                     </motion.div>
@@ -210,7 +210,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
     return (
         <AnimatePresence onExitComplete={() => setNapomena(sacuvanaNapomena)}>
             {prikazi && (
-                <motion.dialog className="fixed inset-0 flex justify-center backdrop-blur-xl w-full h-full max-w-none max-h-none bg-transparent backdrop:bg-transparent overscroll-contain scrollbar-none"
+                <motion.dialog className="fixed inset-0 flex justify-center backdrop-blur-xl w-full h-full max-w-none max-h-none bg-black/40 backdrop:bg-transparent overscroll-contain scrollbar-none"
                     ref={dialogRef}
                     key="waiter-modal"
                     initial={{ opacity: 0 }}
@@ -220,14 +220,14 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                     onClick={(e) => e.stopPropagation()}
                 >
                     <button 
-                        className="absolute flex top-4 right-3 items-center justify-center rounded-[1.5rem] h-12 w-12 border border-red-500 bg-red-500/35"
+                        className="absolute flex top-4 right-3 items-center justify-center rounded-full h-12 w-12 bg-[var(--panel-2)] active:scale-[0.97]"
                         onClick={(e) => {
                             e.stopPropagation();
                             if (izmeniNapomenu) setIzmeniNapomenu(false);
                             zatvoriPopup();
                         }}
                     >
-                        <RemoveIcon strokeWidth={2.6} className="h-8 text-[var(--red)]"/>
+                        <RemoveIcon strokeWidth={2.6} className="h-6 text-[var(--text)]"/>
                     </button>
 
                     <motion.div 
@@ -239,7 +239,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                     >
                         {/* NASLOV: Tranzicija boje + tranzicija teksta */}
                         <AnimatePresence mode="wait" initial={false}>
-                            <motion.div className={`flex items-center flex-row text-sm font-black uppercase space-x-1 transition-colors duration-300 text-emerald-500`}
+                            <motion.div className={`flex items-center flex-row text-[17px] font-semibold space-x-1 transition-colors duration-300 text-[var(--text)]`}
                                 key={izmeniNapomenu ? "edit-mode" : sacuvanaNapomena ? "saved-mode" : "add-mode"}
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
@@ -255,10 +255,10 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                         </AnimatePresence>
 
                         <motion.div 
-                            className={`rounded-[1.5rem] h-fit min-h-60 min-w-80 bg-black/35 border-2 transition-colors duration-300 border-[var(--line)] ${!isReadOnly && "focus-within:border-blue-500/65"}`}
+                            className={`rounded-[1.25rem] h-fit min-h-60 min-w-80 bg-[var(--panel)] border-2 transition-colors duration-300 border-[var(--line)] ${!isReadOnly && "focus-within:border-[var(--blue)]"}`}
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <textarea className={`flex w-full h-full px-5 py-3.5 resize-none bg-transparent outline-none text-base placeholder:text-white/40 scrollbar-none transition-opacity duration-200 ${isReadOnly ? "cursor-default select-none opacity-80 caret-transparent" : "cursor-text opacity-100"}`}
+                            <textarea className={`flex w-full h-full px-5 py-3.5 resize-none bg-transparent outline-none text-base text-[var(--text)] placeholder:text-[var(--text-soft)] scrollbar-none transition-opacity duration-200 ${isReadOnly ? "cursor-default select-none opacity-80 caret-transparent" : "cursor-text opacity-100"}`}
                                 ref={textareaRef} 
                                 readOnly={isReadOnly}
                                 tabIndex={isReadOnly ? -1 : 0}
@@ -270,13 +270,13 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                             />
                         </motion.div>
 
-                        <span className="self-end text-xs text-white/50 mr-2.5 -mt-1.5">
+                        <span className="self-end text-xs tabular-nums text-[var(--text-soft)] mr-2.5 -mt-1.5">
                             {napomena.length}/{MAX_ZNAKOVA}
                         </span>
                         
                         <div className="flex flex-col space-y-3 items-center">
                             <button 
-                                className={`rounded-[1.5rem] h-13 w-40 px-4 border-2 transition-colors duration-300 border-[var(--blue)] bg-blue-500/55`}
+                                className={`rounded-2xl h-13 w-40 px-4 border-2 transition-colors duration-300 border-transparent bg-[var(--blue)] text-white active:scale-[0.97]`}
                                 onClick={(e) => {
                                     e.stopPropagation();
 
@@ -305,7 +305,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                                 }}
                             >
                                 <AnimatePresence mode="wait" initial={false}>
-                                    <motion.span className="block text-sm font-black uppercase"
+                                    <motion.span className="block text-sm font-semibold"
                                         key={izmeniNapomenu ? "save-edit" : sacuvanaNapomena ? "edit" : "save"}
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
@@ -318,7 +318,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                             </button>
 
                             <button 
-                                className="rounded-[1.5rem] h-13 w-full px-4 border-2 border-red-500 bg-red-500/55"
+                                className="rounded-2xl h-13 w-full px-4 border-2 border-transparent bg-red-500/15 text-[var(--red)] active:scale-[0.97]"
                                 onClick={(e) => {
                                     e.stopPropagation();
                                 
@@ -331,7 +331,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                                 }}
                             >
                                 <AnimatePresence mode="wait" initial={false}>
-                                    <motion.span className="block text-sm font-black uppercase"
+                                    <motion.span className="block text-sm font-semibold"
                                         key={izmeniNapomenu ? "cancel" : "close"}
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
@@ -411,7 +411,7 @@ function CartTabContent({ cart, addItemToCart, subtractItemFromCart, removeItemF
 
                                 return (
                                     // Posebno definisan div u kojem se definise kako ce se prikazivati svaka stavka korpe
-                                    <motion.div className="flex relative items-center justify-between h-18 px-4 py-2 rounded-[1.5rem] border border-[var(--line)] bg-black/10"
+                                    <motion.div className="flex relative items-center justify-between h-18 px-4 py-2 rounded-[1.25rem] border border-transparent bg-[var(--panel-2)]"
                                             key = {item.idProduct}
                                             data-cart-item={String(item.idProduct)}
                                             layout
@@ -453,7 +453,7 @@ function CartTabContent({ cart, addItemToCart, subtractItemFromCart, removeItemF
                                                                 }}
                                                             />
                                                         </motion.div>
-                                                        <motion.div className="flex h-10 w-10 rounded-[12px] border border-red-500/25 bg-red-500/12 items-center justify-center">
+                                                        <motion.div className="flex h-10 w-10 rounded-[12px] bg-red-500/15 items-center justify-center">
                                                             <RemoveIcon strokeWidth={2.6} className="h-8 text-[var(--red)]"/>
                                                         </motion.div>
                                                     </motion.div>
@@ -466,12 +466,12 @@ function CartTabContent({ cart, addItemToCart, subtractItemFromCart, removeItemF
                                                     animate={{ marginLeft: isItemFullyExpanded ? 52 : 1 }}
                                                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
                                                 >
-                                                    <span className="text-[var(--text)] text-[13px] font-black uppercase">
+                                                    <span className="text-[var(--text)] text-[15px] font-semibold">
                                                         {item.productName}
                                                     </span>
 
-                                                    <span className="text-[12px] opacity-70">
-                                                        {item.price} rsd
+                                                    <span className="text-[13px] tabular-nums text-[var(--text-soft)]">
+                                                        {item.price} RSD
                                                     </span>
                                                 </motion.div>
                                             </div>
@@ -479,7 +479,7 @@ function CartTabContent({ cart, addItemToCart, subtractItemFromCart, removeItemF
                                             {/* Sam div stavke stavljene u korpu */}
                                             <div className="flex">
                                                 <motion.div
-                                                    className="bg-black/20 border border-[var(--line)] h-10 rounded-[12px] flex items-center justify-center space-x-1.5"
+                                                    className="bg-[var(--panel-2)] border border-transparent h-10 rounded-[12px] flex items-center justify-center space-x-1.5"
                                                     onClick={(q) => {
                                                         q.stopPropagation();
 
@@ -523,7 +523,7 @@ function CartTabContent({ cart, addItemToCart, subtractItemFromCart, removeItemF
                                                     </AnimatePresence>
                                                     
                                                     {/* Kolicina stavke stavljene u korpu */}
-                                                    <span className="text-[18px] text-[var(--text)] font-black">
+                                                    <span className="text-[17px] tabular-nums text-[var(--text)] font-semibold">
                                                         {item.quantity}
                                                     </span>
                                                     
@@ -562,7 +562,7 @@ function CartTabContent({ cart, addItemToCart, subtractItemFromCart, removeItemF
                         exit = {{ opacity: 0 }}
                         transition = {{ duration: 0.2, delay: 0.15}}
                     >
-                        <span>Nema stavki u korpi</span>
+                        <span className="text-[var(--text-soft)]">Korpa je prazna</span>
                         {notice && <span role="status" className="mt-2 px-4 text-center text-xs text-amber-500">{notice}</span>}
                     </motion.div>
                 )}
@@ -617,7 +617,7 @@ function OpenedCartContent({ cart, activeTab, expandedItemQuantity, expandedItem
                         changeCartState();
                     }}
                 >
-                    <div className="flex shrink-0 bg-black/20 h-10.5 p-1 my-4.5 border border-[var(--line)] rounded-[18px]"
+                    <div className="flex shrink-0 bg-[var(--panel-2)] h-10.5 p-1 my-4.5 border border-transparent rounded-[12px]"
                         onClick={(e) => {
                             e.stopPropagation();
                         }}
@@ -633,12 +633,12 @@ function OpenedCartContent({ cart, activeTab, expandedItemQuantity, expandedItem
                         {activeTab === 'cart' && (
                             <motion.div
                                 layoutId="cart-tab-pill"
-                                className="absolute inset-0 bg-[var(--blue)] rounded-[14px]"
+                                className="absolute inset-0 bg-[var(--blue)] rounded-[9px]"
                                 transition={{ type: "spring", stiffness: 400, damping: 35 }}
                             />
                         )}
-                        <span className={`relative text-xs font-black uppercase ${
-                            activeTab === 'cart' ? 'text-[var(--white)]' : 'text-[var(--text)] opacity-60'
+                        <span className={`relative text-[13px] font-semibold ${
+                            activeTab === 'cart' ? 'text-[var(--white)]' : 'text-[var(--text-soft)]'
                         }`}>
                             Korpa
                         </span>
@@ -658,12 +658,12 @@ function OpenedCartContent({ cart, activeTab, expandedItemQuantity, expandedItem
                         {activeTab === 'history' && (
                             <motion.div
                                 layoutId="cart-tab-pill"
-                                className="absolute inset-0 bg-[var(--blue)] rounded-[14px]"
+                                className="absolute inset-0 bg-[var(--blue)] rounded-[9px]"
                                 transition={{ type: "spring", stiffness: 400, damping: 35 }}
                             />
                         )}
-                        <span className={`relative text-xs font-black uppercase ${
-                            activeTab === 'history' ? 'text-[var(--white)]' : 'text-[var(--text)] opacity-60'
+                        <span className={`relative text-[13px] font-semibold ${
+                            activeTab === 'history' ? 'text-[var(--white)]' : 'text-[var(--text-soft)]'
                         }`}>
                             Istorija
                         </span>
@@ -706,7 +706,7 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
         <div className="mt-4.5 w-full">
             {(
                 <div className='relative w-full'>
-                    <motion.div className="flex flex-row items-center justify-between px-4 rounded-[1.5rem] h-18 w-full border border-[var(--line)] bg-black/10"
+                    <motion.div className="flex flex-row items-center justify-between px-4 rounded-[1.25rem] h-18 w-full border border-transparent bg-[var(--panel-2)]"
                         layout
                         initial = {{ opacity: 0 }}
                         animate = {{ opacity: 1 }}
@@ -715,23 +715,23 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
                     >
 
                         <div className="flex flex-col space-y-[6px]">
-                            <div className="flex flex-row font-black uppercase gap-2.5">
-                                <span className="text-[var(--blue)] text-[13px]">
+                            <div className="flex flex-row font-semibold gap-2.5">
+                                <span className="text-[var(--text-soft)] text-[13px] font-medium">
                                     Ukupno:
                                 </span>
 
                                 <div className="flex items-center gap-1">
-                                    <span className="text-[13px]">
+                                    <span className="text-[15px] tabular-nums">
                                         {ukupnaCena}
                                     </span>
 
                                     <span className="text-[10px] pt-0.5">
-                                        rsd
+                                        RSD
                                     </span>
                                 </div>
                             </div>
 
-                            <button className={`flex items-center flex-row text-[11px] font-black uppercase ${sacuvanaNapomena ? "text-orange-400" : "text-emerald-500"}`}
+                            <button className={`flex items-center flex-row text-[12px] font-semibold ${sacuvanaNapomena ? "text-orange-400" : "text-[var(--blue)]"}`}
                                 onClick={(e) =>{
                                     setPrikazi(!prikazi)
                                 }}
@@ -744,7 +744,7 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
                         </div>
                             
                         <div className="flex">
-                            <button className="flex items-center justify-center bg-[var(--blue)] h-10 w-fit min-w-fit px-4.5 rounded-[12px] disabled:opacity-50"
+                            <button className="flex items-center justify-center bg-[var(--blue)] h-10 w-fit min-w-fit px-4.5 rounded-[12px] text-white active:scale-[0.97] disabled:opacity-50"
                                 type="button"
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -752,7 +752,7 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
                                 }}
                                 disabled={isSubmitting}
                             >
-                                <span className="text-[13px] font-semibold uppercase">
+                                <span className="text-[15px] font-semibold">
                                     {isSubmitting ? "Slanje..." : gift.giftingTo ? "Pošalji poklon" : "Poruči"}
                                 </span>
                             </button>
@@ -1012,7 +1012,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
     const handleCheckout = useCallback(async () => {
         if (cart.length === 0 || isSubmitting) return;
         if (giftingTo && !giftMessage.trim()) {
-            setNotice("Napisite poruku uz poklon u rozom polju iznad menija.");
+            setNotice("Napišite poruku uz poklon u rozom polju iznad menija.");
             return;
         }
         setIsSubmitting(true);
@@ -1113,7 +1113,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
 
         replaceCart(items);
         setNotice(skipped
-            ? (items.length ? "Neki proizvodi vise nisu dostupni i preskoceni su." : "Nijedan proizvod iz te porudzbine vise nije dostupan.")
+            ? (items.length ? "Neki proizvodi više nisu dostupni i preskočeni su." : "Nijedan proizvod iz te porudžbine više nije dostupan.")
             : null);
         setActiveTab('cart');
     }, [products, replaceCart]);
@@ -1132,7 +1132,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
             className="fixed flex justify-between bottom-4 left-3 right-3"
         >
             {/* Ovo je deo koda za animiranje elementa da se prosiri i smanji */}
-            <motion.div className = {`flex flex-col overscroll-contain rounded-[1.5rem] border border-[var(--line)] backdrop-blur-2xl touch-none cursor-pointer`}
+            <motion.div className = {`flex flex-col overscroll-contain rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] shadow-[var(--soft-shadow)] backdrop-blur-2xl backdrop-saturate-150 touch-none cursor-pointer`}
                 style = {{ height : cartHeightValue, width: cartWidthValue }}
                 onClick={() => {
                     if(!isCartOpen) {
@@ -1233,10 +1233,10 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
                 </AnimatePresence>
             </motion.div>
             
-            <motion.button className = {`absolute right-0 flex flex-col items-center justify-center rounded-[1.5rem] border backdrop-blur-2xl shadow-[0_18px_50px_rgba(0,0,0,0.28)] font-bold transition-colors duration-500 ${
+            <motion.button className = {`absolute right-0 flex flex-col items-center justify-center rounded-[1.5rem] border backdrop-blur-2xl backdrop-saturate-150 shadow-[var(--soft-shadow)] font-semibold transition-colors duration-500 ${
                     !isWaiterCalled
-                        ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-500"
-                        : "border-[var(--line)] bg-[var(--surface-glow)] text-[var(--text)]"
+                        ? "border-[var(--line)] bg-[var(--panel)] text-emerald-500"
+                        : "border-transparent bg-emerald-500 text-white"
                 } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
                 type="button"
                 ref = {waiterButtonRef}
@@ -1250,7 +1250,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
             >
                 <WaiterIcon strokeWidth={2.6} className='h-4 w-4'/>
                 
-                <span className="mt-0.5 text-center text-[11px] font-black uppercase">
+                <span className="mt-0.5 text-center text-[11px] font-semibold">
                     {isWaiterCalled ? "Stiže" : "Konobar"}
                 </span>
             </motion.button>

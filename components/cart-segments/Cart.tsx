@@ -341,7 +341,7 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
                     <span className={`block text-[10px] font-medium leading-tight ${accentColor}`}>
                       {giftingTo ? `Poklon za sto ${giftingTo}` : "Poslednje"}
                     </span>
-                    <span className="block truncate text-xs font-black uppercase leading-tight text-[var(--text)]">
+                    <span className="block truncate text-xs font-semibold uppercase leading-tight text-[var(--text)]">
                       {poslednjaStavka.productName}
                     </span>
                   </div>
@@ -355,7 +355,7 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
                         e.stopPropagation();
                         removeFromCart(poslednjaStavka.idProduct);
                       }}
-                      className="flex h-6 w-6 items-center justify-center text-base font-black text-[var(--red)]"
+                      className="flex h-6 w-6 items-center justify-center text-base font-semibold text-[var(--red)]"
                       aria-label="Smanji kolicinu"
                     >
                       -
@@ -369,7 +369,7 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
                         e.stopPropagation();
                         addToCart(poslednjaStavka);
                       }}
-                      className={`flex h-6 w-6 items-center justify-center text-base font-black ${accentColor}`}
+                      className={`flex h-6 w-6 items-center justify-center text-base font-semibold ${accentColor}`}
                       aria-label="Povecaj kolicinu"
                     >
                       +
@@ -466,7 +466,7 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
                             <XIcon size={14} />
                           </button>
                           <div>
-                            <span className="block text-sm font-black uppercase text-[var(--text)]">{item.productName}</span>
+                            <span className="block text-sm font-semibold uppercase text-[var(--text)]">{item.productName}</span>
                             <span className="mt-1 block text-sm font-medium text-[var(--text-soft)]">
                               {item.price} rsd komad
                             </span>
@@ -474,15 +474,15 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
                         </div>
                         <div className="flex items-center gap-4">
                           <div className="flex items-center rounded-[1rem] border border-[var(--line)] bg-[var(--panel-2)] p-1">
-                            <button onClick={() => removeFromCart(item.idProduct)} className="flex h-8 w-8 items-center justify-center text-xl font-black text-[var(--red)]">
+                            <button onClick={() => removeFromCart(item.idProduct)} className="flex h-8 w-8 items-center justify-center text-xl font-semibold text-[var(--red)]">
                               -
                             </button>
-                            <span className="min-w-[20px] text-center text-xs font-black text-[var(--text)]">{item.quantity}</span>
-                            <button onClick={() => addToCart(item)} className={`flex h-8 w-8 items-center justify-center text-xl font-black ${accentColor}`}>
+                            <span className="min-w-[20px] text-center text-xs font-semibold text-[var(--text)]">{item.quantity}</span>
+                            <button onClick={() => addToCart(item)} className={`flex h-8 w-8 items-center justify-center text-xl font-semibold ${accentColor}`}>
                               +
                             </button>
                           </div>
-                          <span className="min-w-[56px] text-right text-sm font-black text-[var(--text)]">{item.price * item.quantity}</span>
+                          <span className="min-w-[56px] text-right text-sm font-semibold text-[var(--text)]">{item.price * item.quantity}</span>
                         </div>
                       </motion.div>
                     ))}
@@ -517,7 +517,7 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
 
                       <div className="mb-4 flex items-center justify-between px-2">
                         <span className="text-sm font-medium text-[var(--text-soft)]">Ukupno</span>
-                        <span className="text-xl font-black text-[var(--text)]">
+                        <span className="text-xl font-semibold text-[var(--text)]">
                           {ukupnaCena} <span className="text-xs text-[var(--text-soft)]">RSD</span>
                         </span>
                       </div>
@@ -525,7 +525,7 @@ export default function Cart({ products, tableId, isWaiterCalled, isTogglingWait
                       <button
                         onClick={handleCheckout}
                         disabled={isSubmitting || isGiftMessageMissing}
-                        className={`w-full rounded-[1.3rem] py-5 text-lg font-black uppercase italic text-white shadow-lg transition-all active:scale-95 disabled:opacity-50 ${accentBg}`}
+                        className={`w-full rounded-[1.3rem] py-5 text-lg font-semibold uppercase  text-white shadow-lg transition-all active:scale-95 disabled:opacity-50 ${accentBg}`}
                       >
                         {isSubmitting ? "Slanje..." : giftingTo ? "Posalji poklon" : "Poruci"}
                       </button>

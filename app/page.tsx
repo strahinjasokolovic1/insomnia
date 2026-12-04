@@ -19,7 +19,7 @@ const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
 export default function Home() {
   return (
-    <Suspense fallback={<div className="flex h-screen items-center justify-center p-8 text-center text-base font-semibold italic text-[var(--text)]">Ucitavanje...</div>}>
+    <Suspense fallback={<div className="flex h-screen items-center justify-center p-8 text-center text-base font-semibold text-[var(--text)]">Učitavanje...</div>}>
       {/* Above the login gate, so the cart survives an expired session and a new login. */}
       <CartProvider>
         <RestaurantContent />
@@ -252,9 +252,9 @@ function RestaurantContent() {
         await fetchProductsWithCategories();
       } else {
         const { status, message } = await readFunctionError(error);
-        if (status === 401) setPinError("Pogresan PIN!");
-        else if (status === 400) setPinError("PIN mora imati tacno 4 cifre.");
-        else if (status === 429) setPinError("Previse pogresnih pokusaja. Pokusajte ponovo za 5 minuta.");
+        if (status === 401) setPinError("Pogrešan PIN");
+        else if (status === 400) setPinError("PIN mora imati tačno 4 cifre.");
+        else if (status === 429) setPinError("Previše pokušaja. Pokušajte ponovo za 5 minuta.");
         else setPinError(message);
       }
     } finally {
@@ -263,7 +263,7 @@ function RestaurantContent() {
   };
 
   if (!hasCheckedSession) {
-    return <div className="flex h-screen items-center justify-center text-base font-semibold italic text-[var(--text)] animate-pulse">Insomnia...</div>;
+    return <div className="flex h-screen items-center justify-center text-base font-semibold text-[var(--text)] animate-pulse">Insomnia...</div>;
   }
 
   const currentUuid = typeof window !== 'undefined' ? sessionStorage.getItem(STORAGE_TABLE_UUID) : null;
@@ -346,12 +346,11 @@ function NoTableScreen({ sessionEnded }: { sessionEnded: boolean }) {
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-6 p-6 text-center text-[var(--text)]">
       <ThemeToggle />
-      <div className="flex h-24 w-24 items-center justify-center rounded-[2rem] border border-blue-500/20 bg-[var(--surface-glow)] text-[var(--blue)] shadow-[var(--soft-shadow)]">
+      <div className="flex h-24 w-24 items-center justify-center rounded-[1.75rem] border border-[var(--line)] bg-[var(--panel)] text-[var(--blue)] shadow-[var(--soft-shadow)] backdrop-blur-2xl">
         <MapPinIcon size={34} />
       </div>
-      <h1 className="text-3xl font-semibold italic tracking-tight">Skenirajte QR kod</h1>
-      <p className="text-base font-medium text-[var(--text-soft)]">Pristup meniju je omogucen samo preko stola.</p>
-      {sessionEnded && <p className="max-w-sm text-sm font-semibold text-amber-500">Sesija nije aktivna.</p>}
+      <h1 className="text-3xl font-semibold tracking-tight">Skenirajte QR kod</h1>
+      {sessionEnded && <p className="max-w-sm text-sm font-medium text-amber-500">Sesija nije aktivna.</p>}
     </div>
   );
 }
@@ -371,15 +370,12 @@ function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError 
       <div className="absolute right-4 top-4">
         <ThemeToggle />
       </div>
-      <div className="w-full max-w-md rounded-[2.4rem] border border-[var(--line)] bg-[var(--surface-glow)] p-8 shadow-[var(--soft-shadow)] md:p-10">
-        <div className="mb-8 flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-[var(--text-soft)]">Insomnia Access</p>
-            <h2 className="mt-3 text-3xl font-semibold italic tracking-tight text-[var(--text)]">Unesite PIN</h2>
-          </div>
-          <div className="rounded-[1.3rem] border border-blue-500/20 bg-blue-500/10 px-4 py-3 text-right">
-            <span className="block text-sm font-medium text-[var(--text-soft)]">Sto</span>
-            <span className="mt-1 block text-base font-semibold italic text-[var(--blue)]">#{tableId}</span>
+      <div className="w-full max-w-md rounded-[2rem] border border-[var(--line)] bg-[var(--surface-glow)] p-8 shadow-[var(--soft-shadow)] backdrop-blur-2xl md:p-10">
+        <div className="mb-8 flex items-center justify-between gap-4">
+          <h2 className="text-[1.75rem] font-bold leading-tight tracking-tight text-[var(--text)]">Unesite PIN</h2>
+          <div className="rounded-2xl bg-[var(--panel-2)] px-4 py-2.5 text-right">
+            <span className="block text-xs font-medium text-[var(--text-soft)]">Sto</span>
+            <span className="block text-base font-semibold tabular-nums text-[var(--text)]">{tableId}</span>
           </div>
         </div>
 
@@ -388,13 +384,13 @@ function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError 
           value={pin}
           onChange={(e) => setPin(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-          className={`mb-3 w-full rounded-[1.8rem] border bg-[var(--panel-2)] p-5 text-center text-3xl font-black text-[var(--text)] outline-none shadow-inner transition-all ${pinError ? 'border-red-500 focus:border-red-500' : 'border-[var(--line)] focus:border-blue-500'}`}
+          className={`mb-3 w-full rounded-2xl border bg-[var(--panel-2)] p-5 text-center text-3xl font-semibold tabular-nums tracking-[0.35em] text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-soft)] placeholder:opacity-50 ${pinError ? 'border-red-500 focus:border-red-500' : 'border-transparent focus:border-[var(--blue)]'}`}
           placeholder="0000"
           maxLength={4}
         />
 
         {pinError && (
-          <p className="mb-5 animate-in fade-in text-center text-base font-medium text-red-500">
+          <p className="mb-5 animate-in fade-in text-center text-sm font-medium text-red-500">
             {pinError}
           </p>
         )}
@@ -403,15 +399,10 @@ function LoginScreen({ tableId, pin, setPin, handleLogin, isVerifying, pinError 
         <button
           onClick={handleLogin}
           disabled={isVerifying}
-          className="w-full rounded-[1.8rem] bg-[var(--blue)] py-5 text-base font-semibold text-white shadow-lg shadow-blue-600/20 transition-all active:scale-95 disabled:opacity-50 hover:bg-blue-700"
+          className="w-full rounded-2xl bg-[var(--blue)] py-4 text-[17px] font-semibold text-white transition-all active:scale-[0.97] disabled:opacity-50 hover:bg-blue-700"
         >
-          {isVerifying ? "Verifikacija..." : "Pristupi sistemu"}
+          {isVerifying ? "Provera..." : "Prijavi se"}
         </button>
-
-        <div className="mt-6 rounded-[1.4rem] border border-[var(--line)] bg-[var(--panel)] px-4 py-4">
-          <p className="text-sm font-medium text-[var(--text-soft)]">Minimal mode</p>
-          <p className="mt-2 text-base font-medium text-[var(--text)]">Jedan PIN. Jedan sto. Brz ulaz u meni, poruke i porucivanje.</p>
-        </div>
       </div>
     </div>
   );

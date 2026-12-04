@@ -398,7 +398,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
     const src = photoSrc(entry);
     const content = (
       <>
-        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel-2)]">
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-[var(--panel-2)]">
           {src ? (
             <Image
               key={entry.party_photo}
@@ -418,20 +418,20 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
           <p className="truncate text-base font-semibold text-[var(--text)]">
             {entry.username || `Sto #${entry.idTable}`}
           </p>
-          <p className="truncate text-sm font-medium text-[var(--text-soft)]">
-            Sto #{entry.idTable}
+          <p className="truncate text-[13px] text-[var(--text-soft)]">
+            Sto {entry.idTable}
           </p>
         </div>
-        <span className="shrink-0 text-lg font-semibold tabular-nums text-[var(--blue)]">
+        <span className="shrink-0 text-[17px] font-semibold tabular-nums text-[var(--text-soft)]">
           {displayRank(entry.rank)}
         </span>
       </>
     );
 
-    const className = `flex w-full items-center gap-3 rounded-[1.6rem] border px-3 py-2.5 ${
+    const className = `flex w-full items-center gap-3 rounded-[1.25rem] border px-3 py-2.5 ${
       options.pinned
-        ? 'border-[var(--line-strong)] bg-[var(--panel-strong)] shadow-[var(--soft-shadow)]'
-        : 'border-[var(--line)] bg-[var(--panel)]'
+        ? 'border-[var(--line-strong)] bg-[var(--panel-strong)]'
+        : 'border-transparent bg-[var(--panel-2)]'
     }`;
 
     if (options.onClick) {
@@ -501,10 +501,10 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
               setHasNewMessage(false);
               stopCamera();
             }}
-            className={`relative flex items-center gap-2 rounded-full border px-4 py-3 text-sm font-medium transition-colors ${
+            className={`relative flex items-center gap-2 rounded-full border px-4 py-3 text-[15px] font-semibold transition-colors active:scale-[0.97] ${
               activeView === 'messages'
-                ? 'border-pink-500/40 bg-pink-600 text-white'
-                : 'border-[var(--line)] bg-[var(--panel)] text-[var(--text)]'
+                ? 'border-transparent bg-pink-600 text-white'
+                : 'border-transparent bg-[var(--panel-2)] text-[var(--text)]'
             }`}
           >
             <ChatIcon size={16} />
@@ -519,7 +519,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
           <button
             type="button"
             onClick={closeLeaderboard}
-            className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-5 py-3 text-base font-medium text-[var(--text-soft)] transition-colors hover:text-[var(--text)]"
+            className="rounded-full bg-[var(--panel-2)] px-5 py-3 text-[15px] font-semibold text-[var(--text)] transition-colors active:scale-[0.97]"
           >
             Zatvori
           </button>
@@ -528,41 +528,39 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {activeView === 'messages' ? (
             <div className="no-scrollbar flex-1 overflow-y-auto overscroll-y-contain touch-pan-y p-5 pb-10">
-              <h3 className="mb-8 text-center text-3xl font-semibold italic text-[var(--text)]">
-                Primljeni
-                <br />
-                <span className="text-pink-400">Pokloni</span>
+              <h3 className="mb-8 text-center text-[28px] font-bold leading-tight tracking-tight text-[var(--text)]">
+                Primljeni pokloni
               </h3>
               <div className="space-y-6">
                 {messages.length > 0 ? messages.map((message) => (
-                  <div key={message.idOrder} className="relative rounded-[2.2rem] border border-pink-500/20 bg-[var(--panel)] p-6 shadow-[var(--soft-shadow)]">
+                  <div key={message.idOrder} className="relative rounded-[1.5rem] border border-[var(--line)] bg-[var(--panel)] p-5 shadow-[var(--soft-shadow)]">
                     <div className="mb-4 flex items-center justify-between border-b border-[var(--line)] pb-3">
                       <div className="flex flex-col">
-                        <span className="text-sm font-medium text-pink-400">Salje vam:</span>
-                        <span className="text-base font-semibold italic text-[var(--text)]">
+                        <span className="text-xs font-medium text-pink-400">Šalje</span>
+                        <span className="text-[17px] font-semibold text-[var(--text)]">
                           {message.senderTable?.username || `Sto #${message.senderTable?.idTable}`}
                         </span>
                       </div>
-                      <span className="text-sm font-medium italic text-[var(--text-soft)]">
-                        {new Date(message.orderTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}h
+                      <span className="text-[13px] font-medium tabular-nums text-[var(--text-soft)]">
+                        {new Date(message.orderTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
 
                     <div className="mb-4 flex flex-wrap gap-2">
                       {message.orderItems?.map((item, idx) => (
-                        <div key={idx} className="flex items-center gap-2 rounded-full border border-pink-500/30 bg-pink-500/10 px-3 py-1">
-                          <span className="text-sm font-semibold text-pink-300">{item.quantity}x</span>
+                        <div key={idx} className="flex items-center gap-2 rounded-full bg-pink-500/15 px-3 py-1">
+                          <span className="text-sm font-semibold tabular-nums text-pink-500">{item.quantity}×</span>
                           <span className="text-sm font-medium text-[var(--text)]">{item.product?.productName}</span>
                         </div>
                       ))}
                     </div>
 
-                    <p className="rounded-2xl bg-black/20 p-4 text-base font-medium italic leading-relaxed text-[var(--text-soft)]">
-                      {message.specialRequests?.replace(/🎁 POKLON ZA STO \d+/, '').replace('| Poruka: ', '') || "Uzivajte u picu!"}
+                    <p className="rounded-2xl bg-[var(--panel-2)] p-4 text-base leading-relaxed text-[var(--text)]">
+                      {message.specialRequests?.replace(/🎁 POKLON ZA STO \d+/, '').replace('| Poruka: ', '') || "Uživajte u piću!"}
                     </p>
                   </div>
                 )) : (
-                  <div className="py-20 text-center text-base font-medium text-[var(--text)] opacity-30">
+                  <div className="py-20 text-center text-base font-medium text-[var(--text-soft)]">
                     Nema primljenih poruka
                   </div>
                 )}
@@ -602,7 +600,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
             <div className="no-scrollbar flex-1 overflow-y-auto overscroll-y-contain touch-pan-y px-5 pb-10">
               <div className="flex flex-col items-center">
                 <div className="relative mb-5 h-52 w-52 sm:h-64 sm:w-64">
-                  <div className="relative h-full w-full overflow-hidden rounded-[2.4rem] border border-[var(--line)] bg-[var(--panel)] shadow-[var(--soft-shadow)]">
+                  <div className="relative h-full w-full overflow-hidden rounded-[2rem] border border-[var(--line)] bg-[var(--panel-2)] shadow-[var(--soft-shadow)]">
                     {photoSrc(selectedEntry) ? (
                       <Image
                         key={selectedEntry.party_photo}
@@ -619,7 +617,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                     )}
                   </div>
                   {viewingOwnTable && (
-                    <button type="button" onClick={() => void startCamera()} className="absolute -bottom-2 -right-2 rounded-2xl border-4 border-[var(--surface-glow)] bg-[var(--blue)] p-3 text-white shadow-xl transition-transform active:scale-90">
+                    <button type="button" onClick={() => void startCamera()} className="absolute -bottom-2 -right-2 rounded-full border-4 border-[var(--app-bg)] bg-[var(--blue)] p-3 text-white transition-transform active:scale-90">
                       <CameraIcon size={18} />
                     </button>
                   )}
@@ -630,7 +628,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                     <div className="flex flex-col items-center gap-4">
                       <input
                         autoFocus
-                        className="rounded-2xl border-2 border-[var(--blue)] bg-[var(--panel)] p-3 text-center text-2xl font-semibold text-[var(--text)] outline-none"
+                        className="rounded-2xl border-2 border-[var(--blue)] bg-[var(--panel-2)] p-3 text-center text-2xl font-bold tracking-tight text-[var(--text)] outline-none"
                         value={newUsername}
                         maxLength={MAX_USERNAME_LENGTH}
                         onChange={(e) => setNewUsername(e.target.value)}
@@ -639,17 +637,17 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                         }}
                       />
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => { setIsEditingUsername(false); setProfileError(null); }} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text-soft)]">
-                          Otkazi
+                        <button type="button" onClick={() => { setIsEditingUsername(false); setProfileError(null); }} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-[15px] font-semibold text-[var(--text)]">
+                          Otkaži
                         </button>
-                        <button type="button" disabled={isSavingProfile} onClick={() => void handleUpdateProfile('username', newUsername)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
-                          Sacuvaj
+                        <button type="button" disabled={isSavingProfile} onClick={() => void handleUpdateProfile('username', newUsername)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-[15px] font-semibold text-white disabled:opacity-50">
+                          Sačuvaj
                         </button>
                       </div>
                     </div>
                   ) : (
                     <div className="flex items-center justify-center gap-3">
-                      <h3 className="text-2xl font-semibold italic text-[var(--text)] sm:text-3xl">
+                      <h3 className="text-[28px] font-bold leading-tight tracking-tight text-[var(--text)] sm:text-3xl">
                         {selectedEntry.username || `Sto #${selectedEntry.idTable}`}
                       </h3>
                       {viewingOwnTable && (
@@ -672,17 +670,17 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                     <>
                       <textarea
                         autoFocus
-                        className="h-28 w-full resize-none rounded-[1.6rem] border-2 border-[var(--blue)] bg-[var(--panel)] p-5 text-center text-base font-medium italic text-[var(--text-soft)] outline-none"
+                        className="h-28 w-full resize-none rounded-[1.25rem] border-2 border-[var(--blue)] bg-[var(--panel-2)] p-5 text-center text-base text-[var(--text)] outline-none"
                         value={newDesc}
                         maxLength={MAX_DESCRIPTION_LENGTH}
                         onChange={(e) => setNewDesc(e.target.value)}
                       />
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => { setIsEditingDesc(false); setProfileError(null); }} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text-soft)]">
-                          Otkazi
+                        <button type="button" onClick={() => { setIsEditingDesc(false); setProfileError(null); }} className="rounded-full bg-[var(--panel-2)] px-4 py-2 text-[15px] font-semibold text-[var(--text)]">
+                          Otkaži
                         </button>
-                        <button type="button" disabled={isSavingProfile} onClick={() => void handleUpdateProfile('description', newDesc)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
-                          Sacuvaj
+                        <button type="button" disabled={isSavingProfile} onClick={() => void handleUpdateProfile('description', newDesc)} className="rounded-full bg-[var(--blue)] px-6 py-2 text-[15px] font-semibold text-white disabled:opacity-50">
+                          Sačuvaj
                         </button>
                       </div>
                     </>
@@ -694,9 +692,9 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                           setIsEditingDesc(true);
                         }
                       }}
-                      className={`relative w-full rounded-[1.6rem] border p-5 transition-all ${viewingOwnTable ? "cursor-pointer border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--blue)_8%,transparent)]" : "border-[var(--line)] bg-[var(--panel)]"}`}
+                      className={`relative w-full rounded-[1.25rem] border p-5 transition-all ${viewingOwnTable ? "cursor-pointer border-transparent bg-[var(--panel-2)]" : "border-transparent bg-[var(--panel-2)]"}`}
                     >
-                      <p className="text-base font-medium italic leading-relaxed text-[var(--text-soft)]">
+                      <p className="text-base leading-relaxed text-[var(--text-soft)]">
                         {selectedEntry.description || (viewingOwnTable ? "Dodaj svoj status..." : "Nema status.")}
                       </p>
                     </div>
@@ -707,7 +705,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
                   <button
                     type="button"
                     onClick={handleSendDrink}
-                    className="mb-5 flex w-full max-w-xs items-center justify-center gap-3 rounded-[1.5rem] bg-[var(--blue)] py-4 text-base font-semibold text-white shadow-xl transition-all active:scale-95"
+                    className="mb-5 flex w-full max-w-xs items-center justify-center gap-2.5 rounded-2xl bg-[var(--blue)] py-4 text-[17px] font-semibold text-white transition-all active:scale-[0.97]"
                   >
                     <GiftIcon size={18} />
                     Pošalji poklon
@@ -745,7 +743,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
             </div>
           </div>
         )}
-        <div className="relative h-12 w-12 overflow-hidden rounded-full border border-blue-500/20 bg-blue-500/10 text-[var(--blue)] shadow-lg">
+        <div className="relative h-12 w-12 overflow-hidden rounded-full bg-blue-500/15 text-[var(--blue)]">
           {triggerPhoto ? (
             <Image
               key={currentTableEntry?.party_photo}
@@ -762,8 +760,8 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
           )}
         </div>
         <div className="flex flex-col items-start leading-none">
-          <span className="mb-1 text-xs font-medium text-[var(--blue)]">Ranking</span>
-          <span className="max-w-[140px] truncate text-sm font-semibold text-[var(--text)] group-hover:text-[var(--blue)]">
+          <span className="mb-1 text-xs font-medium text-[var(--text-soft)]">Rang lista</span>
+          <span className="max-w-[140px] truncate text-[15px] font-semibold text-[var(--text)]">
             {triggerLabel}
           </span>
         </div>
