@@ -37,11 +37,11 @@ export default function ProductCard({ product }: { product: Product }) {
         )}
       </div>
 
-      <div className="flex flex-1 items-start justify-between gap-3">
-        <h3 className="line-clamp-2 pr-1 text-[1.15rem] font-semibold leading-snug text-[var(--text)]">
+      <div className="flex flex-1 flex-col gap-1 px-1">
+        <h3 className="line-clamp-2 break-words text-[1.15rem] font-semibold leading-snug text-[var(--text)]">
           {product.productName}
         </h3>
-        <p className="shrink-0 text-[1.05rem] font-semibold text-[var(--blue)]">
+        <p className="text-[1.05rem] font-semibold text-[var(--blue)]">
           {product.price} <span className="text-sm text-[var(--text-soft)]">RSD</span>
         </p>
       </div>
