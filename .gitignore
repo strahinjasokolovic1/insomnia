@@ -50,3 +50,7 @@ next-env.d.ts
 .wrangler
 .dev.vars*
 !.dev.vars.example
+
+# Agent instruction files that next dev writes
+AGENTS.md
+CLAUDE.md
