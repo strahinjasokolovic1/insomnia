@@ -44,6 +44,12 @@ type CartContextValue = {
     /* prices, so the cart never shows a total the server will not charge.
     /*/
     syncWithCatalog: (products: Product[]) => void;
+    /*/
+    /* Message sent with a gift. Typed in the gift banner above the menu,
+    /* sent by the cart.
+    /*/
+    giftMessage: string;
+    setGiftMessage: (message: string) => void;
 };
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
@@ -60,6 +66,7 @@ const normalizeQuantity = (quantity: number): number => {
 
 export function CartProvider({ children }: { children: ReactNode }) {
     const [cart, setCart] = useState<CartItem[]>([]);
+    const [giftMessage, setGiftMessage] = useState("");
 
     const addItemToCart = useCallback(( product: Omit<CartItem, "quantity"> | CartItem, quantity = 1 ) => {
         const amount = normalizeQuantity(quantity);
@@ -171,8 +178,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const value = useMemo<CartContextValue>(() => ({
-        cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, syncWithCatalog,
-    }),[cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, syncWithCatalog]);
+        cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, syncWithCatalog, giftMessage, setGiftMessage,
+    }),[cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, syncWithCatalog, giftMessage]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

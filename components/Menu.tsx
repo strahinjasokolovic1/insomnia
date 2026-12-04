@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductCard from '@/components/ProductCard';
+import { useCart } from '../context/CartContext';
 import { FireIcon, GiftIcon, SearchIcon } from './ui-icons';
 import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 import type { HottestStat, Product } from '../utils/types';
@@ -15,6 +16,7 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [isHottestMode, setIsHottestMode] = useState(false);
   const [giftingTo, setGiftingTo] = useState<GiftTarget | null>(null);
+  const { giftMessage, setGiftMessage } = useCart();
 
   const isGifting = !!giftingTo;
   const isOnlyHottest = isHottestMode && !isGifting;
@@ -113,6 +115,7 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
                 localStorage.removeItem(STORAGE_GIFTING_TO);
                 localStorage.removeItem(STORAGE_GIFTING_NAME);
                 setGiftingTo(null);
+                setGiftMessage("");
                 window.dispatchEvent(new CustomEvent('gifting-changed'));
               }}
               className="rounded-xl border border-white/15 bg-black/20 px-4 py-2 text-sm font-semibold transition-colors hover:bg-black/40"
@@ -120,6 +123,17 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
               Otkazi
             </button>
           </div>
+
+          <textarea
+            value={giftMessage}
+            onChange={(e) => setGiftMessage(e.target.value)}
+            placeholder="Poruka za primaoca poklona..."
+            maxLength={500}
+            rows={2}
+            aria-label="Poruka uz poklon"
+            aria-required
+            className="mt-3 w-full resize-none rounded-[1rem] border border-white/15 bg-black/20 px-4 py-3 text-base text-white outline-none transition-colors placeholder:text-white/60 focus:border-white/40"
+          />
         </div>
       )}
 

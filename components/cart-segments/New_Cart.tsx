@@ -180,16 +180,12 @@ type WaiterNotePopupProps = {
     zatvoriPopup: () => void;
     sacuvanaNapomena: string;
     setSacuvanaNapomena: (napomena: string) => void;
-    naslovi?: { dodaj: string; prikazi: string; izmeni: string };
-    placeholder?: string;
 };
 
-const NASLOVI_NAPOMENE = { dodaj: "Dodaj napomenu konobaru", prikazi: "Napomena konobaru", izmeni: "Izmeni napomenu konobaru" };
-
-function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaNapomena, naslovi = NASLOVI_NAPOMENE, placeholder = "Npr: Led uz viski, so uz tekilu..." }: WaiterNotePopupProps) {
+function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaNapomena }: WaiterNotePopupProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
-    const MAX_ZNAKOVA = 500;
+    const MAX_ZNAKOVA = 300;
     const [napomena, setNapomena] = useState(sacuvanaNapomena);
     const [izmeniNapomenu, setIzmeniNapomenu] = useState(false);
     const isReadOnly = Boolean(sacuvanaNapomena && !izmeniNapomenu);
@@ -253,7 +249,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                                 <CommentIcon className="h-5.5"/>
 
                                 <span>
-                                    {izmeniNapomenu ? naslovi.izmeni : sacuvanaNapomena ? naslovi.prikazi : naslovi.dodaj}
+                                    {izmeniNapomenu ? "Izmeni napomenu konobaru" : sacuvanaNapomena ? "Napomena konobaru" : "Dodaj napomenu konobaru"}
                                 </span>
                             </motion.div>
                         </AnimatePresence>
@@ -269,7 +265,7 @@ function WaiterNotePopup({ prikazi, zatvoriPopup, sacuvanaNapomena, setSacuvanaN
                                 value={napomena}
                                 onChange={(e) => setNapomena(e.target.value)}
                                 maxLength={MAX_ZNAKOVA}
-                                placeholder={placeholder}
+                                placeholder="Npr: Led uz viski, so uz tekilu..."
                                 spellCheck={false}
                             />
                         </motion.div>
@@ -691,11 +687,7 @@ function OpenedCartContent({ cart, activeTab, expandedItemQuantity, expandedItem
 
 type GiftProps = {
     giftingTo: string | null;
-    giftMessage: string;
-    setGiftMessage: (poruka: string) => void;
 }
-
-const NASLOVI_POKLONA = { dodaj: "Dodaj poruku uz poklon", prikazi: "Poruka uz poklon", izmeni: "Izmeni poruku uz poklon" };
 
 type OrderElementContentProps = {
     ukupnaCena: number;
@@ -709,8 +701,6 @@ type OrderElementContentProps = {
 
 function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena, handleCheckout, isSubmitting, gift, notice} : OrderElementContentProps) {
     const [prikazi, setPrikazi] = useState(false);
-    const [prikaziPoklon, setPrikaziPoklon] = useState(false);
-    const isGiftMessageMissing = Boolean(gift.giftingTo) && !gift.giftMessage.trim();
     
     return (
         <div className="mt-4.5 w-full">
@@ -751,18 +741,6 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
                                     {sacuvanaNapomena ? "Prikaži napomenu" : "Dodaj napomenu konobaru"}
                                 </span>
                             </button>
-
-                            {gift.giftingTo && (
-                                <button className={`flex items-center flex-row text-[11px] font-black uppercase ${gift.giftMessage ? "text-orange-400" : "text-pink-500"}`}
-                                    type="button"
-                                    onClick={() => setPrikaziPoklon(!prikaziPoklon)}
-                                >
-                                    <CommentIcon className="h-4.5 ml-[-4px] "/>
-                                    <span>
-                                        {gift.giftMessage ? "Prikaži poruku uz poklon" : `Poruka za sto ${gift.giftingTo}`}
-                                    </span>
-                                </button>
-                            )}
                         </div>
                             
                         <div className="flex">
@@ -772,7 +750,7 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
                                     e.stopPropagation();
                                     handleCheckout();
                                 }}
-                                disabled={isSubmitting || isGiftMessageMissing}
+                                disabled={isSubmitting}
                             >
                                 <span className="text-[13px] font-semibold uppercase">
                                     {isSubmitting ? "Slanje..." : gift.giftingTo ? "Pošalji poklon" : "Poruči"}
@@ -790,9 +768,7 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
             )}
 
             <WaiterNotePopup prikazi={prikazi} zatvoriPopup={() => setPrikazi(false)} sacuvanaNapomena={sacuvanaNapomena} setSacuvanaNapomena={setSacuvanaNapomena} />
-            {gift.giftingTo && (
-                <WaiterNotePopup prikazi={prikaziPoklon} zatvoriPopup={() => setPrikaziPoklon(false)} sacuvanaNapomena={gift.giftMessage} setSacuvanaNapomena={gift.setGiftMessage} naslovi={NASLOVI_POKLONA} placeholder="Poruka za primaoca poklona..." />
-            )}
+
         </div>
     )
 }
@@ -807,14 +783,13 @@ type CartProps = {
 }
 
 export default function Cart({products, tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter, cartState}: CartProps) {
-    const {cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart} = useCart();
+    const {cart, addItemToCart, subtractItemFromCart, removeItemFromCart, clearCart, replaceCart, mergeCart, giftMessage, setGiftMessage} = useCart();
     const [notice, setNotice] = useState<string | null>(null);
     const [orderHistory, setOrderHistory] = useState<OrderHistoryEntry[]>([]);
     const [isCartOpen, setIsCartOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<'cart' | 'history'>('cart');
     const [napomena, setNapomena] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [giftMessage, setGiftMessage] = useState("");
     const [giftingTo, setGiftingTo] = useState<string | null>(null);
     const [direction, setDirection] = useState(null);
 
@@ -1037,7 +1012,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
     const handleCheckout = useCallback(async () => {
         if (cart.length === 0 || isSubmitting) return;
         if (giftingTo && !giftMessage.trim()) {
-            setNotice("Napisite poruku uz poklon.");
+            setNotice("Napisite poruku uz poklon u rozom polju iznad menija.");
             return;
         }
         setIsSubmitting(true);
@@ -1252,7 +1227,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.12 }}
                         >
-                            <OpenedCartContent cart={cart} activeTab={activeTab} expandedItemQuantity={expandedItemQuantity} expandedItemDiv={expandedItemDiv} setExpandedItemQuantity={setExpandedItemQuantity} setExpandedItemDiv={setExpandedItemDiv} setActiveTab={setActiveTab} addItemToCart={addItemToCart} subtractItemFromCart={subtractItemFromCart} removeItemFromCart={removeItemFromCart} orders={orderHistory} expandedOrderId={expandedOrderId} setExpandedOrderId={setExpandedOrderId} changeCartState={changeCartState} sacuvanaNapomena={napomena} setSacuvanaNapomena={setNapomena} handleCheckout={handleCheckout} isSubmitting={isSubmitting} repeatOrder={repeatOrder} gift={{ giftingTo, giftMessage, setGiftMessage }} notice={notice} />
+                            <OpenedCartContent cart={cart} activeTab={activeTab} expandedItemQuantity={expandedItemQuantity} expandedItemDiv={expandedItemDiv} setExpandedItemQuantity={setExpandedItemQuantity} setExpandedItemDiv={setExpandedItemDiv} setActiveTab={setActiveTab} addItemToCart={addItemToCart} subtractItemFromCart={subtractItemFromCart} removeItemFromCart={removeItemFromCart} orders={orderHistory} expandedOrderId={expandedOrderId} setExpandedOrderId={setExpandedOrderId} changeCartState={changeCartState} sacuvanaNapomena={napomena} setSacuvanaNapomena={setNapomena} handleCheckout={handleCheckout} isSubmitting={isSubmitting} repeatOrder={repeatOrder} gift={{ giftingTo }} notice={notice} />
                         </motion.div>
                     )}
                 </AnimatePresence>
