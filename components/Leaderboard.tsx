@@ -198,6 +198,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
 
     latestMessageIdRef.current = latestMessageId;
     setData(finalData);
+    setMessages(nextMessages);
 
     setSelectedEntry((prev) => {
       const preferredTableId = selectedTableIdRef.current ?? prev?.idTable ?? Number(currentTableId);
