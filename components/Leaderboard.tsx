@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../utils/supabase/client';
 import { CameraIcon, ChatIcon, GiftIcon, PencilIcon, RefreshIcon, TrophyIcon, XIcon } from './ui-icons';
 import { STORAGE_SESSION_TOKEN, STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
-import { motion, PanInfo } from 'framer-motion';
+import { motion, type PanInfo } from 'motion/react';
 import { notifySessionExpired, readFunctionError } from '../utils/functionError';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
@@ -476,8 +476,8 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
     >
       <motion.div
         animate={{ opacity: currentOpacity }}
-        transition={{ type: "spring", stiffness: 400, damping: 40 }}
-        className="absolute inset-0 bg-black/70 backdrop-blur-xl"
+        transition={{ type: "tween" }}
+        className="absolute inset-0 backdrop-blur-xl"
         onClick={closeLeaderboard}
       />
 
@@ -486,7 +486,7 @@ export default function Leaderboard({ currentTableId, onOpenChange, dragProgress
           opacity: currentOpacity,
           x: `${currentXPercent}%`
         }}
-        transition={{ type: "spring", stiffness: 400, damping: 40 }}
+        transition={{ type: "tween" }}
         className="relative mx-auto flex h-full w-full max-w-lg flex-1 flex-col overflow-hidden border-t border-[var(--line)] bg-[var(--surface-glow)] shadow-[var(--soft-shadow)] lg:my-10 lg:rounded-[2.4rem] lg:border"
       >
         <div className="flex w-full shrink-0 items-center justify-between gap-3 p-4">

@@ -2,7 +2,7 @@
 import { useCart } from '../../context/CartContext';
 import { supabase } from '../../utils/supabase/client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { useSwipeable } from 'react-swipeable';
 import OrderHistory from './OrderHistory';
 import { CartIcon, HandIcon, XIcon } from '../ui-icons';
@@ -27,7 +27,7 @@ type CartProps = {
 };
 
 export default function Cart({ products, tableId, isWaiterCalled, isTogglingWaiter, onToggleWaiter, onOpenChange }: CartProps) {
-  const { cart, addToCart, deleteFromCart, clearCart, replaceCart, removeFromCart } = useCart();
+  const { cart, addItemToCart: addToCart, removeItemFromCart: deleteFromCart, clearCart, replaceCart, subtractItemFromCart: removeFromCart } = useCart();
   const [orderHistory, setOrderHistory] = useState<OrderHistoryEntry[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'cart' | 'history'>('cart');
