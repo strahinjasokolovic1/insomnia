@@ -1,5 +1,5 @@
 // Keep in step with utils/social.ts and the CHECK constraints in
-// 20261205120000_social_moods_and_gift_reactions.sql.
+// 20261205164327_social_moods_and_gift_reactions.sql.
 export const MOOD_KEYS = [
   "palimo",
   "plesemo",

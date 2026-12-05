@@ -1,6 +1,6 @@
 // Shared vocabulary of the guest social layer. Mood and reaction keys must
 // stay in step with supabase/functions/_shared/social.ts and the CHECK
-// constraints in 20261205120000_social_moods_and_gift_reactions.sql.
+// constraints in 20261205164327_social_moods_and_gift_reactions.sql.
 
 export type MoodKey = 'palimo' | 'plesemo' | 'rodjendan' | 'slavimo' | 'chill' | 'upoznajmo';
 export type ReactionKey = 'fire' | 'cheers' | 'love' | 'thanks';
