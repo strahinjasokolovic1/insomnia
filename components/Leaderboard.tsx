@@ -702,12 +702,7 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
             )}
           </div>
 
-          {viewingOwnTable ? (
-            <div className="mb-5 flex w-full max-w-sm items-center justify-between rounded-[1.25rem] bg-[var(--panel-2)] px-4 py-2.5">
-              <span className="text-[15px] font-semibold text-[var(--text)]">Svetla / tamna tema</span>
-              <ThemeToggle />
-            </div>
-          ) : (
+          {viewingOwnTable ? null : (
             <div className="mb-5 flex w-full max-w-sm gap-2">
               <button
                 type="button"
@@ -804,22 +799,27 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
               )}
             </button>
             {activeView === 'profile' && !viewingOwnTable && (
+              // Own picture, like the circle in the header strip: back to my profile.
               <button
                 type="button"
                 onClick={() => selectEntry(ownId)}
-                className="rounded-full bg-[var(--panel-2)] px-4 py-3 text-[15px] font-semibold text-[var(--text)] active:scale-[0.97]"
+                aria-label="Moj profil"
+                className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[var(--panel-2)] active:scale-[0.97]"
               >
-                Moj profil
+                <Avatar table={ownEntry ?? fallbackOwn} size={38} />
               </button>
             )}
           </div>
-          <button
-            type="button"
-            onClick={closeLeaderboard}
-            className="rounded-full bg-[var(--panel-2)] px-5 py-3 text-[15px] font-semibold text-[var(--text)] transition-colors active:scale-[0.97]"
-          >
-            Zatvori
-          </button>
+          <div className="flex shrink-0 gap-2">
+            <ThemeToggle variant="plain" />
+            <button
+              type="button"
+              onClick={closeLeaderboard}
+              className="rounded-full bg-[var(--panel-2)] px-5 py-3 text-[15px] font-semibold text-[var(--text)] transition-colors active:scale-[0.97]"
+            >
+              Zatvori
+            </button>
+          </div>
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
