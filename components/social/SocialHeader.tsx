@@ -1,5 +1,6 @@
 "use client";
 
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import Avatar from './Avatar';
 import { useLongPress } from './useLongPress';
 import { useSocial } from '../../context/SocialContext';
@@ -42,7 +43,7 @@ function StoryCircle({ entry }: { entry: LeaderboardEntry }) {
   );
 }
 
-function OwnPill() {
+const OwnPill = forwardRef<HTMLButtonElement>(function OwnPill(_props, ref) {
   const { ownEntry, currentTableId, unreadGiftCount, openLeaderboard } = useSocial();
   const own = ownEntry ?? { idTable: Number(currentTableId) || 0, username: null, party_photo: null, rank: null, description: null, mood: null };
   const medal = rankMedal(own.rank);
@@ -50,10 +51,13 @@ function OwnPill() {
 
   return (
     <button
+      ref={ref}
       type="button"
       onClick={() => openLeaderboard({ tableId: own.idTable })}
       aria-label={`Rang lista i moj profil${own.rank ? `, ${own.rank}. mesto` : ''}${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
-      className="relative flex h-[62px] shrink-0 items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] p-1.5 pr-3.5 shadow-[var(--soft-shadow)] backdrop-blur-2xl transition-transform active:scale-95"
+      // Frosted glass: the statuses scroll underneath the pill.
+      style={{ background: 'color-mix(in srgb, var(--panel) 62%, transparent)' }}
+      className="absolute left-3 top-0 z-10 flex h-[62px] items-center gap-2 rounded-full border border-[var(--line)] p-1.5 pr-3.5 shadow-[var(--soft-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-transform active:scale-95"
     >
       <Avatar
         table={own}
@@ -81,24 +85,40 @@ function OwnPill() {
       )}
     </button>
   );
-}
+});
 
 export default function SocialHeader() {
   const { storyEntries, loaded, openLeaderboard } = useSocial();
+  const pillRef = useRef<HTMLButtonElement>(null);
+  // The strip spans the full width; it starts right of the pill and scrolls under it.
+  const [pillWidth, setPillWidth] = useState(150);
+
+  useEffect(() => {
+    const pill = pillRef.current;
+    if (!pill) return;
+    const observer = new ResizeObserver(() => setPillWidth(pill.offsetWidth));
+    observer.observe(pill);
+    return () => observer.disconnect();
+  }, []);
+
+  // Circles fade out as they slide under the pill, and at the right edge.
+  const stripMask = `linear-gradient(to right, transparent ${pillWidth - 8}px, black ${pillWidth + 22}px, black calc(100% - 24px), transparent)`;
 
   return (
-    <div className="flex items-start gap-2.5">
-      <OwnPill />
+    <div className="relative -mx-3">
+      <OwnPill ref={pillRef} />
       <div
         data-swipe-ignore
-        className="no-scrollbar -mr-3 min-w-0 flex-1 overflow-x-auto pr-3"
+        className="no-scrollbar overflow-x-auto"
         style={{
           touchAction: 'pan-x',
-          maskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)',
-          WebkitMaskImage: 'linear-gradient(to right, black calc(100% - 28px), transparent)',
+          paddingLeft: pillWidth + 12 + 8,
+          paddingRight: 12,
+          maskImage: stripMask,
+          WebkitMaskImage: stripMask,
         }}
       >
-        <ul aria-label="Statusi stolova" className="flex gap-1.5">
+        <ul aria-label="Statusi stolova" className="flex w-max gap-1.5">
           {!loaded && Array.from({ length: 4 }).map((_, index) => (
             <li key={index} aria-hidden className="flex w-[66px] shrink-0 flex-col items-center gap-1.5">
               <div className="h-[62px] w-[62px] animate-pulse rounded-full bg-[var(--panel-2)]" />
