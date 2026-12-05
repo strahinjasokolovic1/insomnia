@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import ProductCard from '@/components/ProductCard';
 import { useCart } from '../context/CartContext';
-import { FireIcon, GiftIcon, SearchIcon } from './ui-icons';
+import { GiftIcon, SearchIcon } from './ui-icons';
 import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
 import type { HottestStat, Product, TonightStat } from '../utils/types';
 import Avatar from './social/Avatar';
@@ -172,10 +172,12 @@ export default function Menu({ products, hottestStats, tonightStats }: MenuProps
         </div>
 
         <button
+          type="button"
+          aria-pressed={isHottestMode}
           onClick={() => setIsHottestMode(!isHottestMode)}
-          className={`inline-flex h-[60px] shrink-0 flex-col items-center justify-center gap-1 rounded-[1.25rem] border px-4 text-xs font-semibold transition-all active:scale-[0.97] ${isHottestMode ? accentStyles.solid : "border-transparent bg-[var(--panel-2)] text-[var(--text)]"}`}
+          className={`inline-flex h-[60px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-[1.25rem] border px-4 text-xs font-semibold transition-all active:scale-[0.97] ${isHottestMode ? accentStyles.solid : "border-transparent bg-[var(--panel-2)] text-[var(--text)]"}`}
         >
-          <FireIcon size={16} />
+          <span aria-hidden className="text-[18px] leading-none">🔥</span>
           Hottest
         </button>
       </div>
