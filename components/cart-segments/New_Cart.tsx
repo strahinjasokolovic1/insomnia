@@ -753,7 +753,7 @@ function OrderElementContent({ ukupnaCena, sacuvanaNapomena, setSacuvanaNapomena
                                 disabled={isSubmitting}
                             >
                                 <span className="text-[15px] font-semibold">
-                                    {isSubmitting ? "Slanje..." : gift.giftingTo ? "Pošalji poklon" : "Poruči"}
+                                    {isSubmitting ? "Slanje..." : gift.giftingTo ? "Pošalji" : "Poruči"}
                                 </span>
                             </button>
                         </div>
