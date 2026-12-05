@@ -15,7 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="sr"
       className={cn("min-h-full", "antialiased", "font-sans", "dark")}
       suppressHydrationWarning
     >

@@ -7,13 +7,18 @@ import Menu from '../components/Menu';
 import New_Cart from '../components/cart-segments/New_Cart';
 import Leaderboard from '../components/Leaderboard';
 import ThemeToggle from '../components/ThemeToggle';
+import SocialHeader from '../components/social/SocialHeader';
+import StoryViewer from '../components/social/StoryViewer';
+import { SocialProvider } from '../context/SocialContext';
+import { Toaster } from 'sonner';
+import { useTheme } from '../components/theme-provider';
 import { MapPinIcon } from '../components/ui-icons';
 import { useRouter } from 'next/navigation';
 import { motion, type PanInfo } from 'motion/react';
 
 import { STORAGE_TABLE_UUID, STORAGE_SESSION_TOKEN } from '../utils/storageKeys';
 import { readFunctionError, SESSION_EXPIRED_EVENT } from '../utils/functionError';
-import type { HottestStat, Product } from '../utils/types';
+import type { HottestStat, Product, TonightStat } from '../utils/types';
 
 const SESSION_TOKEN_KEY = STORAGE_SESSION_TOKEN;
 
@@ -31,6 +36,7 @@ export default function Home() {
 function RestaurantContent() {
   const [products, setProducts] = useState<Product[]>([]);
   const [hottestStats, setHottestStats] = useState<HottestStat[]>([]);
+  const [tonightStats, setTonightStats] = useState<TonightStat[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState("");
@@ -95,6 +101,7 @@ function RestaurantContent() {
     if (!error && data?.products) {
       setProducts(data.products);
       setHottestStats(data.hottestStats ?? []);
+      setTonightStats(data.tonightStats ?? []);
       return;
     }
     if (!error) return;
@@ -274,9 +281,13 @@ function RestaurantContent() {
   }
 
   return (
+    <SocialProvider currentTableId={realTableId || ""}>
+      <SocialToaster />
+      <StoryViewer />
       <motion.div
         onPointerDownCapture={(e) => {
-          gestureStartedInCart.current = !!(e.target as HTMLElement).closest('#cart-container');
+          // The cart and the status strip handle their own horizontal gestures.
+          gestureStartedInCart.current = !!(e.target as HTMLElement).closest('#cart-container, [data-swipe-ignore]');
         }}
         onPan={(e: any, info: PanInfo) => {
           if (gestureStartedInCart.current || isCartOpen) return;
@@ -311,21 +322,18 @@ function RestaurantContent() {
         }}
         className="relative text-[var(--text)] overflow-x-hidden touch-pan-y"
       >
-        <header className="px-3 py-4">
-          <div className="flex h-16 items-center justify-between">
-            <Leaderboard 
-              currentTableId={realTableId || ""} 
-              onOpenChange={setIsLeaderboardOpen} 
-              dragProgress={swipeProgress}
-            />
-            <ThemeToggle />
-          </div>
+        <header className="px-3 pb-3 pt-4">
+          <SocialHeader />
+          <Leaderboard
+            onOpenChange={setIsLeaderboardOpen}
+            dragProgress={swipeProgress}
+          />
         </header>
 
         <motion.main className="flex flex-col mb-13 px-4 pb-3 space-y-5"
           transition={{ type: "spring", stiffness: 400, damping: 40 }}
         >
-            <Menu products={products} hottestStats={hottestStats} />
+            <Menu products={products} hottestStats={hottestStats} tonightStats={tonightStats} />
 
             <div className="fixed bottom-3.5 left-0 right-0 flex justify-center">
               <New_Cart
@@ -339,6 +347,20 @@ function RestaurantContent() {
             </div>
         </motion.main>
       </motion.div>
+    </SocialProvider>
+  );
+}
+
+function SocialToaster() {
+  const { resolvedTheme } = useTheme();
+  return (
+    <Toaster
+      position="top-center"
+      theme={resolvedTheme === 'light' ? 'light' : 'dark'}
+      offset={{ top: 'max(12px, env(safe-area-inset-top))' }}
+      mobileOffset={{ top: 'max(12px, env(safe-area-inset-top))' }}
+      toastOptions={{ className: 'font-sans' }}
+    />
   );
 }
 

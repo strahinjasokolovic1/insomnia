@@ -20,6 +20,11 @@ type ProductRow = {
   slika?: string | null;
 };
 
+type TonightCountRow = {
+  idProduct: number | string;
+  total: number | string | null;
+};
+
 type ProductTotalRow = {
   idProduct: number | string;
   numOfOrders: number | string | null;
@@ -142,6 +147,15 @@ Deno.serve(async (request) => {
       }));
     }
 
+    // Social proof on the menu: how many of each product were ordered tonight.
+    const { data: tonightRows, error: tonightError } = await supabase.rpc(
+      "guest_tonight_product_counts",
+      { p_session_version: session.payload!.sessionVersion },
+    );
+    if (tonightError) {
+      return internalErrorResponse();
+    }
+
     const availableProductIds = new Set(
       ((products ?? []) as ProductRow[]).map((product) => Number(product.idProduct)),
     );
@@ -157,8 +171,16 @@ Deno.serve(async (request) => {
         rank: index + 1,
       }));
 
+    const tonightStats = ((tonightRows ?? []) as TonightCountRow[])
+      .map((row) => ({
+        idProduct: Number(row.idProduct),
+        count: Number(row.total ?? 0),
+      }))
+      .filter((entry) => entry.count > 0 && availableProductIds.has(entry.idProduct));
+
     return jsonResponse({
       hottestStats: hottestRanking,
+      tonightStats,
       products: ((products ?? []) as ProductRow[]).map((product) => ({
         category: product.ProductCategory?.categoryName ?? "Ostalo",
         idProduct: Number(product.idProduct),

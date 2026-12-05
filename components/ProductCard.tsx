@@ -6,7 +6,15 @@ import type { Product } from '../utils/types';
 
 const STORAGE_BASE_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/products/`;
 
-export default function ProductCard({ product }: { product: Product }) {
+type ProductCardProps = {
+  product: Product;
+  /** Place among the most ordered products (top 8 only). */
+  hotRank?: number;
+  /** How many were ordered tonight across the club. */
+  tonightCount?: number;
+};
+
+export default function ProductCard({ product, hotRank, tonightCount }: ProductCardProps) {
   const { cart, addItemToCart, subtractItemFromCart } = useCart();
   const [hasImageError, setHasImageError] = useState(false);
   const imageSrc = product.slika && !hasImageError
@@ -35,6 +43,13 @@ export default function ProductCard({ product }: { product: Product }) {
             </span>
           </div>
         )}
+        {hotRank != null && (
+          <span className={`absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums shadow-sm ${
+            hotRank === 1 ? 'bg-red-600 text-white' : 'bg-black/65 text-white backdrop-blur-md'
+          }`}>
+            🔥 #{hotRank}{hotRank === 1 ? ' hit' : ''}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-1 px-1">
@@ -42,8 +57,13 @@ export default function ProductCard({ product }: { product: Product }) {
           {product.productName}
         </h3>
         <p className="text-[15px] font-semibold tabular-nums text-[var(--text)]">
-          {product.price} <span className="text-xs font-medium text-[var(--text-soft)]">RSD</span>
+          {product.price} <span className="text-[13px] font-medium text-[var(--text-soft)]">RSD</span>
         </p>
+        {tonightCount != null && tonightCount >= 2 && (
+          <p className="text-[13px] font-medium text-orange-400">
+            Poručeno {tonightCount}× večeras
+          </p>
+        )}
       </div>
 
       <div className="mt-4 rounded-[1.1rem] bg-[var(--panel-2)] p-1.5">
@@ -52,6 +72,7 @@ export default function ProductCard({ product }: { product: Product }) {
             type="button"
             onClick={() => subtractItemFromCart(product.idProduct, 1)}
             disabled={quantity === 0}
+            aria-label={`Ukloni jedan: ${product.productName}`}
             className={`flex h-11 w-11 items-center justify-center rounded-[1rem] text-[1.1rem] font-semibold transition-all active:scale-90 ${
               quantity > 0
                 ? "bg-red-500/15 text-[var(--red)]"
@@ -62,7 +83,7 @@ export default function ProductCard({ product }: { product: Product }) {
           </button>
 
           <div className="flex min-w-[40px] items-center justify-center">
-            <span className={`text-xl font-semibold tabular-nums ${quantity > 0 ? "text-[var(--text)]" : "text-[var(--text-soft)]"}`}>
+            <span aria-live="polite" aria-label={`U korpi: ${quantity}`} className={`text-xl font-semibold tabular-nums ${quantity > 0 ? "text-[var(--text)]" : "text-[var(--text-soft)]"}`}>
               {quantity}
             </span>
           </div>
@@ -70,6 +91,7 @@ export default function ProductCard({ product }: { product: Product }) {
           <button
             type="button"
             onClick={() => addItemToCart(product, 1)}
+            aria-label={`Dodaj: ${product.productName}`}
             className="flex h-11 w-11 items-center justify-center rounded-[1rem] bg-[var(--blue)] text-[1.1rem] font-semibold text-white transition-all active:scale-90 hover:bg-blue-700"
           >
             +

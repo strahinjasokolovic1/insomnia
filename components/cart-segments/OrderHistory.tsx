@@ -1,6 +1,7 @@
 "use client";
 import type { OrderHistoryEntry, OrderHistoryItem } from '../../utils/types';
 import { isGiftOrder } from '../../utils/orders';
+import { reactionOf } from '../../utils/social';
 
 interface OrderHistoryProps {
   orders: OrderHistoryEntry[];
@@ -42,6 +43,14 @@ export default function OrderHistory({ orders, handleRepeatOrder }: OrderHistory
               </div>
             ))}
           </div>
+
+          {isGiftOrder(order) && (
+            <p className={`rounded-[12px] px-3 py-2.5 text-[14px] font-medium ${order.giftReaction ? 'bg-pink-500/15 text-[var(--text)]' : 'bg-[var(--panel-2)] text-[var(--text-soft)]'}`}>
+              {order.giftReaction
+                ? `${reactionOf(order.giftReaction)?.emoji ?? ''} Odgovorili su: ${reactionOf(order.giftReaction)?.label ?? ''}`
+                : 'Čeka se odgovor na poklon…'}
+            </p>
+          )}
 
           {!isGiftOrder(order) && (
             <button

@@ -11,6 +11,12 @@ export type HottestStat = {
   rank: number;
 };
 
+/** How many of a product were ordered tonight. */
+export type TonightStat = {
+  idProduct: number;
+  count: number;
+};
+
 export type CartItem = {
   idProduct: number;
   price: number;
@@ -32,5 +38,6 @@ export type OrderHistoryEntry = {
   orderTime: string;
   recipientTableId?: number | null;
   specialRequests?: string | null;
+  giftReaction?: string | null;
   status: number;
 };

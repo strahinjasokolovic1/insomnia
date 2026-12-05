@@ -5,12 +5,14 @@ import {
 } from "../_shared/request.ts";
 import { enforceTableRateLimit } from "../_shared/rate-limit.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
+import { isMoodKey } from "../_shared/social.ts";
 
 const MAX_USERNAME_LENGTH = 20;
 const MAX_DESCRIPTION_LENGTH = 180;
 
 type UpdateProfileRequest = {
   description?: string;
+  mood?: string | null;
   tableSessionToken?: string;
   username?: string;
 };
@@ -22,6 +24,7 @@ Deno.serve(async (request) => {
   try {
     const {
       description,
+      mood,
       tableSessionToken,
       username,
     } = await readJson<UpdateProfileRequest>(request);
@@ -37,6 +40,15 @@ Deno.serve(async (request) => {
 
     if (typeof description === "string") {
       updates.description = description.trim().slice(0, MAX_DESCRIPTION_LENGTH) || null;
+    }
+
+    if (mood === null || mood === "") {
+      updates.mood = null;
+    } else if (mood !== undefined) {
+      if (!isMoodKey(mood)) {
+        return jsonResponse({ error: "Unknown mood.", code: "invalid_mood" }, { status: 400 });
+      }
+      updates.mood = mood;
     }
 
     if (!Object.keys(updates).length) {
@@ -87,6 +99,7 @@ Deno.serve(async (request) => {
       success: true,
       username: updates.username ?? undefined,
       description: updates.description ?? undefined,
+      mood: "mood" in updates ? updates.mood : undefined,
     });
   } catch (error) {
     return internalErrorResponse(error);

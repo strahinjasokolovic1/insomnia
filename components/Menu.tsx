@@ -4,19 +4,38 @@ import ProductCard from '@/components/ProductCard';
 import { useCart } from '../context/CartContext';
 import { FireIcon, GiftIcon, SearchIcon } from './ui-icons';
 import { STORAGE_GIFTING_TO, STORAGE_GIFTING_NAME } from '../utils/storageKeys';
-import type { HottestStat, Product } from '../utils/types';
+import type { HottestStat, Product, TonightStat } from '../utils/types';
+import Avatar from './social/Avatar';
+import { useSocial } from '../context/SocialContext';
 
 type GiftTarget = {
   id: string;
   name: string;
 };
 
-export default function Menu({ products, hottestStats }: { products: Product[]; hottestStats: HottestStat[] }) {
+type MenuProps = {
+  products: Product[];
+  hottestStats: HottestStat[];
+  tonightStats: TonightStat[];
+};
+
+export default function Menu({ products, hottestStats, tonightStats }: MenuProps) {
   const [activeTab, setActiveTab] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [isHottestMode, setIsHottestMode] = useState(false);
   const [giftingTo, setGiftingTo] = useState<GiftTarget | null>(null);
   const { giftMessage, setGiftMessage } = useCart();
+  const { entries } = useSocial();
+  const giftTarget = giftingTo ? entries.find((entry) => String(entry.idTable) === giftingTo.id) ?? null : null;
+
+  const hotRankById = useMemo(
+    () => new Map(hottestStats.map((entry) => [Number(entry.idProduct), entry.rank])),
+    [hottestStats],
+  );
+  const tonightCountById = useMemo(
+    () => new Map(tonightStats.map((entry) => [Number(entry.idProduct), entry.count])),
+    [tonightStats],
+  );
 
   const isGifting = !!giftingTo;
   const isOnlyHottest = isHottestMode && !isGifting;
@@ -103,11 +122,11 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
       {giftingTo && (
         <div className="mb-4 rounded-[1.5rem] bg-pink-600 p-4 text-white shadow-[var(--soft-shadow)]">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <GiftIcon size={20} />
-              <div>
+            <div className="flex min-w-0 items-center gap-3">
+              {giftTarget ? <Avatar table={giftTarget} size={40} /> : <GiftIcon size={20} />}
+              <div className="min-w-0">
                 <p className="text-xs font-medium opacity-80">Slanje pića za</p>
-                <p className="text-[17px] font-semibold leading-tight">{giftingTo.name}</p>
+                <p className="truncate text-[17px] font-semibold leading-tight">{giftingTo.name}</p>
               </div>
             </div>
             <button
@@ -142,7 +161,8 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
           <div className="flex h-[60px] items-center gap-2.5 rounded-[1.25rem] px-4">
             <SearchIcon size={18} className="text-[var(--text-soft)]" />
             <input
-              type="text"
+              type="search"
+              aria-label="Pretraži meni"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Pretraži meni"
@@ -198,7 +218,12 @@ export default function Menu({ products, hottestStats }: { products: Product[]; 
 
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                   {groupedProducts[category].map((product) => (
-                    <ProductCard key={product.idProduct} product={product} />
+                    <ProductCard
+                      key={product.idProduct}
+                      product={product}
+                      hotRank={hotRankById.get(Number(product.idProduct))}
+                      tonightCount={tonightCountById.get(Number(product.idProduct))}
+                    />
                   ))}
                 </div>
               </div>

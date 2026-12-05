@@ -1067,6 +1067,7 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
         localStorage.removeItem(STORAGE_GIFTING_TO);
         localStorage.removeItem(STORAGE_GIFTING_NAME);
         window.dispatchEvent(new CustomEvent('gifting-changed'));
+        if (giftingTo) window.dispatchEvent(new CustomEvent('leaderboard-refresh'));
 
         pendingRequestId.current = null;
         clearCart();

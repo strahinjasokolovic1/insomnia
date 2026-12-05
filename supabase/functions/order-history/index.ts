@@ -41,7 +41,7 @@ Deno.serve(async (request) => {
     const { data, error } = await supabase
       .from("Orders")
       .select(
-        "idOrder, orderKind, orderTime, recipientTableId, specialRequests, status, Item (idItem, idProduct, quantity, Product (idProduct, productName, price))",
+        "idOrder, orderKind, orderTime, recipientTableId, specialRequests, giftReaction, status, Item (idItem, idProduct, quantity, Product (idProduct, productName, price))",
       )
       .eq("idTable", table.idTable)
       .eq("session_version", session.payload!.sessionVersion)
