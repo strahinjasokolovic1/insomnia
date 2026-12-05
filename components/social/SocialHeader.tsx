@@ -5,7 +5,7 @@ import Avatar from './Avatar';
 import { useLongPress } from './useLongPress';
 import { useSocial } from '../../context/SocialContext';
 import { TrophyIcon } from '../ui-icons';
-import { hasStory, moodOf, rankMedal, tableName, type LeaderboardEntry } from '../../utils/social';
+import { hasStory, moodOf, tableName, type LeaderboardEntry } from '../../utils/social';
 
 const CIRCLE = 54;
 
@@ -43,42 +43,32 @@ function StoryCircle({ entry }: { entry: LeaderboardEntry }) {
   );
 }
 
+// Own table: just the picture with a plus, so the strip has room for more statuses.
 const OwnPill = forwardRef<HTMLButtonElement>(function OwnPill(_props, ref) {
   const { ownEntry, currentTableId, unreadGiftCount, openLeaderboard } = useSocial();
   const own = ownEntry ?? { idTable: Number(currentTableId) || 0, username: null, party_photo: null, rank: null, description: null, mood: null };
-  const medal = rankMedal(own.rank);
-  const needsStory = !hasStory(own);
 
   return (
     <button
       ref={ref}
       type="button"
       onClick={() => openLeaderboard({ tableId: own.idTable })}
-      aria-label={`Rang lista i moj profil${own.rank ? `, ${own.rank}. mesto` : ''}${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
-      // Frosted glass: the statuses scroll underneath the pill.
+      aria-label={`Moj profil i rang lista${own.rank ? `, ${own.rank}. mesto` : ''}${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
+      // Frosted glass: the statuses scroll underneath it.
       style={{ background: 'color-mix(in srgb, var(--panel) 62%, transparent)' }}
-      className="absolute left-3 top-0 z-10 flex h-[62px] items-center gap-2 rounded-full border border-[var(--line)] p-1.5 pr-3.5 shadow-[var(--soft-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-transform active:scale-95"
+      className="absolute left-3 top-0 z-10 flex h-[62px] w-[62px] items-center justify-center rounded-full border border-[var(--line)] shadow-[var(--soft-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-transform active:scale-95"
     >
       <Avatar
         table={own}
-        size={48}
-        badge={needsStory && (
-          <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-[20px] w-[20px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-[var(--blue)] text-[14px] font-bold leading-none text-white">
+        size={50}
+        badge={(
+          <span aria-hidden className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-[var(--blue)] text-[15px] font-bold leading-none text-white">
             +
           </span>
         )}
       />
-      <span className="flex flex-col items-start leading-none">
-        <span className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-soft)]">
-          <TrophyIcon size={11} />
-          Rang lista
-        </span>
-        <span className="max-w-[78px] truncate text-[16px] font-bold tabular-nums text-[var(--text)]">
-          {own.rank ? (medal ? `${medal} ${own.rank}.` : `#${own.rank}`) : 'Moj sto'}
-        </span>
-      </span>
       {unreadGiftCount > 0 && (
-        <span aria-hidden className="absolute left-8 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 px-1 text-[11px] font-bold tabular-nums text-white">
+        <span aria-hidden className="absolute -right-2 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 px-1 text-[11px] font-bold tabular-nums text-white">
           <span className="absolute inset-0 animate-ping rounded-full bg-pink-500 opacity-40" />
           🎁{unreadGiftCount > 9 ? '9+' : unreadGiftCount}
         </span>
