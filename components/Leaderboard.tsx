@@ -723,10 +723,7 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
         </div>
 
         <div ref={listRef} className="scroll-mt-2">
-          <div className="mb-3 mt-1 flex items-baseline justify-between">
-            <h4 className="text-[20px] font-bold tracking-tight text-[var(--text)]">Rang lista večeras</h4>
-            <span className="text-[13px] font-medium text-[var(--text-soft)]">bez iznosa 🤫</span>
-          </div>
+          <h4 className="mb-3 mt-1 text-[20px] font-bold tracking-tight text-[var(--text)]">Rang lista večeras</h4>
           <ul className="flex flex-col gap-2">
             {activeEntries.map(renderTableRow)}
           </ul>
