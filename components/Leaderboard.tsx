@@ -69,6 +69,7 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
     react,
     startGift,
     openStories,
+    storyViewerStart,
   } = useSocial();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -188,11 +189,12 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeLeaderboard();
+      // The status viewer on top handles its own Escape.
+      if (event.key === 'Escape' && storyViewerStart == null) closeLeaderboard();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, closeLeaderboard]);
+  }, [isOpen, closeLeaderboard, storyViewerStart]);
 
   const startCamera = async (mode: "user" | "environment" = facingMode) => {
     setProfileError(null);
@@ -543,6 +545,11 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
       <div ref={scrollRef} className="no-scrollbar flex-1 overflow-y-auto overscroll-y-contain touch-pan-y px-5 pb-10">
         <div className="flex flex-col items-center">
           <div className="relative mb-4 h-36 w-36">
+            {/* Someone else's picture opens it full screen, like a status in the header strip. */}
+            <PictureFrame
+              onOpen={viewingOwnTable ? undefined : () => openStories(entry.idTable)}
+              label={`Prikaži status: ${tableName(entry)}`}
+            >
             {photo ? (
               <div className="relative h-full w-full overflow-hidden rounded-[2rem] border border-[var(--line)] bg-[var(--panel-2)] shadow-[var(--soft-shadow)]">
                 <Image key={entry.party_photo} fill src={photo} alt="" sizes="9rem" className="object-cover" />
@@ -555,6 +562,7 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
                 {mood?.emoji ?? avatarText(entry)}
               </div>
             )}
+            </PictureFrame>
             {viewingOwnTable && (
               <button type="button" onClick={() => void startCamera()} aria-label="Slikaj sliku stola" className="absolute -bottom-2 -right-2 flex h-12 w-12 items-center justify-center rounded-full border-4 border-[var(--app-bg)] bg-[var(--blue)] text-white transition-transform active:scale-90">
                 <CameraIcon size={18} />
@@ -832,5 +840,19 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
       {mounted && createPortal(modalContent, document.body)}
       <canvas ref={canvasRef} className="hidden" />
     </>
+  );
+}
+
+function PictureFrame({ onOpen, label, children }: { onOpen?: () => void; label: string; children: React.ReactNode }) {
+  if (!onOpen) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      className="block h-full w-full rounded-[2rem] transition-transform active:scale-[0.97]"
+    >
+      {children}
+    </button>
   );
 }
