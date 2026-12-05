@@ -150,6 +150,8 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
     setActiveView(request.view ?? 'profile');
     resetEditing();
     pendingListFocus.current = request.focus === 'list';
+    // Start at the top; the panel keeps its scroll position between openings otherwise.
+    scrollRef.current?.scrollTo({ top: 0 });
     setIsOpen(true);
     refresh();
   }, [refresh, resetEditing]);
@@ -636,7 +638,7 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
           {viewingOwnTable ? (
             <div className="mb-4 w-full max-w-sm">
               <p className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-[var(--text-soft)]">Raspoloženje</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {MOODS.map((option) => {
                   const chosen = entry.mood === option.key;
                   return (
@@ -646,11 +648,12 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
                       aria-pressed={chosen}
                       disabled={isSavingProfile}
                       onClick={() => void handleUpdateProfile({ mood: chosen ? null : option.key })}
-                      className={`rounded-full border px-3.5 py-2 text-[15px] font-semibold transition-all active:scale-95 disabled:opacity-60 ${
+                      className={`flex h-[68px] flex-col items-center justify-center gap-1 rounded-2xl border px-1 text-[13px] font-semibold leading-tight transition-all active:scale-95 disabled:opacity-60 ${
                         chosen ? 'border-transparent bg-[var(--blue)] text-white' : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)]'
                       }`}
                     >
-                      {option.emoji} {option.label}
+                      <span aria-hidden className="text-[22px] leading-none">{option.emoji}</span>
+                      <span className="w-full truncate text-center">{option.label}</span>
                     </button>
                   );
                 })}

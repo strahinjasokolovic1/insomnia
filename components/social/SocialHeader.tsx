@@ -1,10 +1,10 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Avatar from './Avatar';
 import { useLongPress } from './useLongPress';
 import { useSocial } from '../../context/SocialContext';
-import { TrophyIcon } from '../ui-icons';
+import { MenuIcon, TrophyIcon } from '../ui-icons';
 import { hasStory, moodOf, tableName, type LeaderboardEntry } from '../../utils/social';
 
 const CIRCLE = 54;
@@ -44,19 +44,18 @@ function StoryCircle({ entry }: { entry: LeaderboardEntry }) {
 }
 
 // Own table: just the picture with a plus, so the strip has room for more statuses.
-const OwnPill = forwardRef<HTMLButtonElement>(function OwnPill(_props, ref) {
+function OwnPill() {
   const { ownEntry, currentTableId, unreadGiftCount, openLeaderboard } = useSocial();
   const own = ownEntry ?? { idTable: Number(currentTableId) || 0, username: null, party_photo: null, rank: null, description: null, mood: null };
 
   return (
     <button
-      ref={ref}
       type="button"
       onClick={() => openLeaderboard({ tableId: own.idTable })}
       aria-label={`Moj profil i rang lista${own.rank ? `, ${own.rank}. mesto` : ''}${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
       // Frosted glass: the statuses scroll underneath it.
       style={{ background: 'color-mix(in srgb, var(--panel) 62%, transparent)' }}
-      className="absolute left-3 top-0 z-10 flex h-[62px] w-[62px] items-center justify-center rounded-full border border-[var(--line)] shadow-[var(--soft-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-transform active:scale-95"
+      className="relative flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border border-[var(--line)] shadow-[var(--soft-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-transform active:scale-95"
     >
       <Avatar
         table={own}
@@ -75,11 +74,11 @@ const OwnPill = forwardRef<HTMLButtonElement>(function OwnPill(_props, ref) {
       )}
     </button>
   );
-});
+}
 
 export default function SocialHeader() {
   const { storyEntries, loaded, openLeaderboard } = useSocial();
-  const pillRef = useRef<HTMLButtonElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
   // The strip spans the full width; it starts right of the pill and scrolls under it.
   const [pillWidth, setPillWidth] = useState(150);
 
@@ -96,7 +95,17 @@ export default function SocialHeader() {
 
   return (
     <div className="relative -mx-3">
-      <OwnPill ref={pillRef} />
+      <div ref={pillRef} className="absolute left-3 top-0 z-10 flex h-[62px] items-center gap-1">
+        <button
+          type="button"
+          onClick={() => openLeaderboard({ focus: 'list' })}
+          aria-label="Rang lista"
+          className="flex h-[62px] w-9 shrink-0 items-center justify-center rounded-full text-[var(--text)] transition-transform active:scale-90"
+        >
+          <MenuIcon size={24} />
+        </button>
+        <OwnPill />
+      </div>
       <div
         data-swipe-ignore
         className="no-scrollbar overflow-x-auto"

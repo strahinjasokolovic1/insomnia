@@ -320,9 +320,12 @@ function RestaurantContent() {
             }
           }
         }}
-        className="relative text-[var(--text)] overflow-x-hidden touch-pan-y"
+        className="relative text-[var(--text)] overflow-x-clip touch-pan-y"
       >
-        <header className="px-3 pb-3 pt-4">
+        <header
+          className="sticky top-0 z-30 px-3 pb-3 pt-3 backdrop-blur-xl"
+          style={{ background: 'color-mix(in srgb, var(--app-bg) 86%, transparent)' }}
+        >
           <SocialHeader />
           <Leaderboard
             onOpenChange={setIsLeaderboardOpen}
