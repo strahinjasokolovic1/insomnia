@@ -1,7 +1,7 @@
 "use client";
 
 import Image from 'next/image';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   animate,
   motion,
@@ -247,12 +247,10 @@ function OwnTile() {
 function useStripProgress() {
   const progress = useMotionValue(1);
   const openRef = useRef(true);
-  const [open, setOpen] = useState(true);
 
   const settle = useCallback((next: boolean) => {
     if (openRef.current === next) return;
     openRef.current = next;
-    setOpen(next);
     animate(progress, next ? 1 : 0, MORPH);
   }, [progress]);
 
@@ -307,11 +305,11 @@ function useStripProgress() {
     };
   }, [settle]);
 
-  return { progress, open };
+  return progress;
 }
 
 export default function SocialHeader() {
-  const { progress, open } = useStripProgress();
+  const progress = useStripProgress();
   const { storyEntries, loaded, openLeaderboard } = useSocial();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -320,36 +318,24 @@ export default function SocialHeader() {
   });
 
   // Right edge of the pinned block (menu button + own tile): the strip starts after it.
-  const ownRight = `calc(${EDGE}px + ${BURGER_W + OWN_GAP}px * (1 - ${P}) + ${between(TILE.w)})`;
+  const ownRight = `calc(${EDGE + BURGER_W + OWN_GAP}px + ${between(TILE.w)})`;
 
   return (
     <div ref={rootRef} className="relative -mx-3" style={{ ['--p' as string]: 1 }}>
-        <div className="absolute top-2 z-10" style={{ left: EDGE }}>
-          {/* The menu button only fades in place; it does not push the own tile. */}
+        {/* Menu button and own tile never move sideways: on phones a tile that
+            slides while a finger is down lagged behind and then jumped. The
+            own tile only grows, from a fixed left edge, like every other tile. */}
+        <div className="absolute top-2 z-10 flex items-start" style={{ left: EDGE }}>
           <button
             type="button"
             onClick={() => openLeaderboard({ focus: 'list' })}
             aria-label="Rang lista"
-            aria-hidden={open}
-            tabIndex={open ? -1 : 0}
-            className="absolute left-0 top-0 flex h-[62px] items-center text-[var(--text)]"
-            style={{
-              width: BURGER_W,
-              opacity: `clamp(0, calc(1 - ${P} / 0.3), 1)`,
-              pointerEvents: open ? 'none' : 'auto',
-            }}
+            className="flex h-[62px] shrink-0 items-center text-[var(--text)]"
+            style={{ width: BURGER_W, marginRight: OWN_GAP }}
           >
             <MenuIcon size={24} className="ml-1.5" />
           </button>
-          {/* The own tile slides with a transform, not with layout: a layout
-              offset in fractions of a pixel snaps to whole pixels every frame
-              and makes the tile shake sideways. */}
-          <div
-            className="[will-change:transform]"
-            style={{ transform: `translateX(calc(${BURGER_W + OWN_GAP}px * (1 - ${P})))` }}
-          >
-            <OwnTile />
-          </div>
+          <OwnTile />
         </div>
 
         <motion.div
