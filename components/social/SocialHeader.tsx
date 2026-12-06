@@ -1,9 +1,16 @@
 "use client";
 
 import Image from 'next/image';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { animate, motion, useMotionValue, useMotionValueEvent, useTransform, type MotionValue } from 'motion/react';
-import Avatar from './Avatar';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  animate,
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useMotionValueEvent,
+  useTransform,
+  type MotionValue,
+} from 'motion/react';
 import { useLongPress } from './useLongPress';
 import { useSocial } from '../../context/SocialContext';
 import { MenuIcon, TrophyIcon } from '../ui-icons';
@@ -19,279 +26,234 @@ import {
   type LeaderboardEntry,
 } from '../../utils/social';
 
-const CIRCLE = 54;
+// The header strip is one set of tiles that morph with a single value:
+// 0 = small circles, 1 = tall picture cards. Each tile grows in width,
+// height and corner radius, and the header grows with it, so the menu below
+// moves exactly as far as the tiles stretch. Nothing is swapped or clipped.
 
-function StoryCircle({ entry }: { entry: LeaderboardEntry }) {
+const TILE = {
+  w: [62, 104] as [number, number],
+  h: [62, 172] as [number, number],
+  outerRadius: [31, 18] as [number, number],
+  innerRadius: [27, 14] as [number, number],
+};
+// Room for the name under a circle; inside the card it sits on the picture.
+const LABEL_ROOM = 19;
+const BURGER_W = 36;
+const OWN_GAP = 4;
+const EDGE = 12;
+// Pull distance at which the cards are fully open.
+const PULL_FULL = 140;
+const SPRING = { type: 'spring', stiffness: 420, damping: 42, mass: 0.9 } as const;
+
+const lerp = (from: number, to: number) => (p: number) => from + (to - from) * p;
+
+const ProgressContext = createContext<MotionValue<number> | null>(null);
+
+function useProgress() {
+  const progress = useContext(ProgressContext);
+  if (!progress) throw new Error('useProgress outside SocialHeader');
+  return progress;
+}
+
+function useTileStyle() {
+  const p = useProgress();
+  return {
+    width: useTransform(p, [0, 1], TILE.w),
+    height: useTransform(p, [0, 1], TILE.h),
+    borderRadius: useTransform(p, [0, 1], TILE.outerRadius),
+    innerRadius: useTransform(p, [0, 1], TILE.innerRadius),
+    // Circle details fade out early, card details fade in late.
+    circleOnly: useTransform(p, [0, 0.35], [1, 0]),
+    cardOnly: useTransform(p, [0.55, 1], [0, 1]),
+    fallbackSize: useTransform(p, [0, 1], [21, 38]),
+  };
+}
+
+const RING_BACKGROUND = {
+  unseen: 'conic-gradient(from 210deg, #ff2d55, #ff9500, #ffd60a, #ff2d55, #bf5af2, #ff2d55)',
+  seen: 'rgba(142,142,147,0.45)',
+  none: 'transparent',
+} as const;
+
+function TileFace({
+  table,
+  innerRadius,
+  fallbackSize,
+  fallback,
+  children,
+}: {
+  table: { idTable: number; username?: string | null; party_photo?: string | null };
+  innerRadius: MotionValue<number>;
+  fallbackSize: MotionValue<number>;
+  fallback?: string;
+  children?: React.ReactNode;
+}) {
+  const photo = partyPhotoUrl(table.party_photo);
+  return (
+    <motion.span
+      className="relative block h-full w-full overflow-hidden border-2 border-[var(--app-bg)]"
+      style={{ borderRadius: innerRadius, background: avatarGradient(table.idTable) }}
+    >
+      {photo ? (
+        <Image fill src={photo} alt="" sizes="104px" className="object-cover" draggable={false} />
+      ) : (
+        <motion.span
+          aria-hidden
+          className="absolute inset-0 flex items-center justify-center font-bold tracking-tight text-white/95"
+          style={{ fontSize: fallbackSize }}
+        >
+          {fallback ?? avatarText(table)}
+        </motion.span>
+      )}
+      {children}
+    </motion.span>
+  );
+}
+
+function StoryTile({ entry }: { entry: LeaderboardEntry }) {
   const { isUnseen, openStories, startGift } = useSocial();
   const press = useLongPress(() => startGift(entry), () => openStories(entry.idTable));
+  const style = useTileStyle();
   const ring = hasStory(entry) ? (isUnseen(entry) ? 'unseen' : 'seen') : 'none';
   const mood = moodOf(entry.mood);
-
-  return (
-    <li className="shrink-0">
-      <button
-        type="button"
-        {...press}
-        aria-label={`${tableName(entry)}${entry.rank ? `, ${entry.rank}. mesto` : ''}. Dodirni za status, drži za poklon.`}
-        className="flex w-[66px] select-none flex-col items-center gap-1 [-webkit-touch-callout:none] active:scale-95 transition-transform"
-      >
-        <Avatar
-          table={entry}
-          size={CIRCLE}
-          ring={ring === 'none' ? 'blank' : ring}
-          showRank
-          badge={mood && (
-            <span aria-hidden className="absolute -left-0.5 -top-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-[var(--panel-strong)] text-[12px] leading-none">
-              {mood.emoji}
-            </span>
-          )}
-          className={ring === 'none' ? 'opacity-90' : ''}
-        />
-        <span className={`w-full truncate text-center text-[12px] leading-tight ${ring === 'unseen' ? 'font-semibold text-[var(--text)]' : 'font-medium text-[var(--text-soft)]'}`}>
-          {tableName(entry)}
-        </span>
-      </button>
-    </li>
-  );
-}
-
-// Own table: just the picture with a plus, so the strip has room for more statuses.
-function OwnPill() {
-  const { ownEntry, currentTableId, unreadGiftCount, openLeaderboard } = useSocial();
-  const own = ownEntry ?? { idTable: Number(currentTableId) || 0, username: null, party_photo: null, rank: null, description: null, mood: null };
-
-  return (
-    <button
-      type="button"
-      onClick={() => openLeaderboard({ tableId: own.idTable })}
-      aria-label={`Moj profil i rang lista${own.rank ? `, ${own.rank}. mesto` : ''}${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
-      // Frosted glass: the statuses scroll underneath it.
-      style={{ background: 'color-mix(in srgb, var(--panel) 62%, transparent)' }}
-      className="relative flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border border-[var(--line)] shadow-[var(--soft-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-transform active:scale-95"
-    >
-      <Avatar
-        table={own}
-        size={50}
-        badge={(
-          <span aria-hidden className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-[var(--blue)] text-[15px] font-bold leading-none text-white">
-            +
-          </span>
-        )}
-      />
-      {unreadGiftCount > 0 && (
-        <span aria-hidden className="absolute -right-2 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 px-1 text-[11px] font-bold tabular-nums text-white">
-          <span className="absolute inset-0 animate-ping rounded-full bg-pink-500 opacity-40" />
-          🎁{unreadGiftCount > 9 ? '9+' : unreadGiftCount}
-        </span>
-      )}
-    </button>
-  );
-}
-
-function CollapsedStrip() {
-  const { storyEntries, loaded, openLeaderboard } = useSocial();
-  const pillRef = useRef<HTMLDivElement>(null);
-  // The strip spans the full width; it starts right of the pill and scrolls under it.
-  const [pillWidth, setPillWidth] = useState(150);
-
-  useEffect(() => {
-    const pill = pillRef.current;
-    if (!pill) return;
-    const observer = new ResizeObserver(() => setPillWidth(pill.offsetWidth));
-    observer.observe(pill);
-    return () => observer.disconnect();
-  }, []);
-
-  // Circles fade out as they slide under the pill, and at the right edge.
-  const stripMask = `linear-gradient(to right, transparent ${pillWidth - 8}px, black ${pillWidth + 22}px, black calc(100% - 24px), transparent)`;
-
-  return (
-    <div className="relative">
-      <div ref={pillRef} className="absolute left-3 top-0 z-10 flex h-[62px] items-center gap-1">
-        <button
-          type="button"
-          onClick={() => openLeaderboard({ focus: 'list' })}
-          aria-label="Rang lista"
-          className="flex h-[62px] w-9 shrink-0 items-center justify-center rounded-full text-[var(--text)] transition-transform active:scale-90"
-        >
-          <MenuIcon size={24} />
-        </button>
-        <OwnPill />
-      </div>
-      <div
-        data-swipe-ignore
-        className="no-scrollbar overflow-x-auto"
-        style={{
-          touchAction: 'pan-x',
-          paddingLeft: pillWidth + 12 + 8,
-          paddingRight: 12,
-          maskImage: stripMask,
-          WebkitMaskImage: stripMask,
-        }}
-      >
-        <ul aria-label="Statusi stolova" className="flex w-max gap-1.5">
-          {!loaded && Array.from({ length: 4 }).map((_, index) => (
-            <li key={index} aria-hidden className="flex w-[66px] shrink-0 flex-col items-center gap-1.5">
-              <div className="h-[62px] w-[62px] animate-pulse rounded-full bg-[var(--panel-2)]" />
-              <div className="h-2.5 w-10 animate-pulse rounded-full bg-[var(--panel-2)]" />
-            </li>
-          ))}
-          {loaded && storyEntries.map((entry) => <StoryCircle key={entry.idTable} entry={entry} />)}
-          {loaded && storyEntries.length === 0 && (
-            <li className="flex h-[62px] items-center pl-1 text-[13px] font-medium leading-snug text-[var(--text-soft)]">
-              Još niko nije aktivan.<br />Budi prvi!
-            </li>
-          )}
-          {loaded && (
-            <li className="shrink-0">
-              <button
-                type="button"
-                onClick={() => openLeaderboard({ focus: 'list' })}
-                className="flex w-[66px] flex-col items-center gap-1 transition-transform active:scale-95"
-              >
-                <span className="flex h-[62px] w-[62px] items-center justify-center rounded-full border border-dashed border-[var(--line-strong)] bg-[var(--panel-2)] text-[var(--blue)]">
-                  <TrophyIcon size={22} />
-                </span>
-                <span className="text-[12px] font-semibold leading-tight text-[var(--blue)]">Svi →</span>
-              </button>
-            </li>
-          )}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Expanded strip: pulled down at the top of the page, the circles become tall
-// cards with the picture, like stories on Facebook. Same taps and holds.
-// ---------------------------------------------------------------------------
-const CARD_W = 100;
-const CARD_H = 168;
-
-function StoryCard({ entry }: { entry: LeaderboardEntry }) {
-  const { isUnseen, openStories, startGift } = useSocial();
-  const press = useLongPress(() => startGift(entry), () => openStories(entry.idTable));
-  const photo = partyPhotoUrl(entry.party_photo);
-  const mood = moodOf(entry.mood);
-  const unseen = hasStory(entry) && isUnseen(entry);
   const medal = rankMedal(entry.rank);
 
   return (
-    <li className="shrink-0">
-      <button
+    <li className="relative shrink-0">
+      <motion.button
         type="button"
         {...press}
         aria-label={`${tableName(entry)}${entry.rank ? `, ${entry.rank}. mesto` : ''}. Dodirni za status, drži za poklon.`}
-        className={`relative block select-none overflow-hidden rounded-2xl text-left [-webkit-touch-callout:none] transition-transform active:scale-[0.97] ${
-          unseen ? 'ring-[2.5px] ring-pink-500 ring-offset-2 ring-offset-[var(--app-bg)]' : ''
-        }`}
-        style={{ width: CARD_W, height: CARD_H, background: avatarGradient(entry.idTable) }}
+        className="relative block select-none p-[2px] [-webkit-touch-callout:none] transition-transform active:scale-95"
+        style={{ width: style.width, height: style.height, borderRadius: style.borderRadius, background: RING_BACKGROUND[ring] }}
       >
-        {photo ? (
-          <Image fill src={photo} alt="" sizes={`${CARD_W}px`} className="object-cover" draggable={false} />
-        ) : (
-          <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[40px] font-bold text-white/90">
-            {mood?.emoji ?? avatarText(entry)}
-          </span>
-        )}
-        <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/75" />
-        <span
-          aria-hidden
-          className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-black/50 px-1 text-[12px] font-bold tabular-nums text-white backdrop-blur-sm"
-        >
-          {entry.idTable}
-        </span>
-        {entry.rank != null && (
-          <span className="absolute right-1.5 top-1.5 text-[17px] font-bold leading-none text-white drop-shadow">
-            {medal ?? <span className="rounded-full bg-black/45 px-1.5 py-0.5 text-[11px] tabular-nums backdrop-blur-sm">{rankLabel(entry.rank)}</span>}
-          </span>
-        )}
-        <span className="absolute inset-x-2 bottom-2 text-[13px] font-semibold leading-tight text-white drop-shadow">
-          {mood && <span aria-hidden className="mr-0.5">{mood.emoji}</span>}
-          <span className="line-clamp-2">{tableName(entry)}</span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
-function OwnCard() {
-  const { ownEntry, currentTableId, unreadGiftCount, openLeaderboard } = useSocial();
-  const own = ownEntry ?? { idTable: Number(currentTableId) || 0, username: null, party_photo: null, rank: null, description: null, mood: null };
-  const photo = partyPhotoUrl(own.party_photo);
-
-  return (
-    <li className="shrink-0">
-      <button
-        type="button"
-        onClick={() => openLeaderboard({ tableId: own.idTable })}
-        aria-label={`Moj profil i rang lista${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
-        className="relative flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] transition-transform active:scale-[0.97]"
-        style={{ width: CARD_W, height: CARD_H }}
-      >
-        <span className="relative block h-[112px] w-full shrink-0" style={{ background: avatarGradient(own.idTable) }}>
-          {photo ? (
-            <Image fill src={photo} alt="" sizes={`${CARD_W}px`} className="object-cover" />
-          ) : (
-            <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[34px] font-bold text-white/90">
-              {avatarText(own)}
-            </span>
-          )}
-        </span>
-        <span aria-hidden className="absolute left-1/2 top-[112px] flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[3px] border-[var(--panel-strong)] bg-[var(--blue)] text-[20px] font-bold leading-none text-white">
-          +
-        </span>
-        <span className="flex flex-1 items-end justify-center pb-2.5 text-[13px] font-semibold text-[var(--text)]">
-          Moj profil
-        </span>
-        {unreadGiftCount > 0 && (
-          <span aria-hidden className="absolute right-1.5 top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-pink-600 px-1 text-[11px] font-bold tabular-nums text-white">
-            🎁{unreadGiftCount > 9 ? '9+' : unreadGiftCount}
-          </span>
-        )}
-      </button>
-    </li>
-  );
-}
-
-function ExpandedStrip() {
-  const { storyEntries, loaded, openLeaderboard } = useSocial();
-
-  return (
-    <div data-swipe-ignore className="no-scrollbar overflow-x-auto px-3 py-1.5" style={{ touchAction: 'pan-x' }}>
-      <ul aria-label="Statusi stolova" className="flex w-max gap-2">
-        <OwnCard />
-        {!loaded && Array.from({ length: 3 }).map((_, index) => (
-          <li key={index} aria-hidden className="shrink-0 animate-pulse rounded-2xl bg-[var(--panel-2)]" style={{ width: CARD_W, height: CARD_H }} />
-        ))}
-        {storyEntries.map((entry) => <StoryCard key={entry.idTable} entry={entry} />)}
-        <li className="shrink-0">
-          <button
-            type="button"
-            onClick={() => openLeaderboard({ focus: 'list' })}
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--line-strong)] bg-[var(--panel-2)] text-[13px] font-semibold text-[var(--blue)] transition-transform active:scale-[0.97]"
-            style={{ width: CARD_W, height: CARD_H }}
+        <TileFace table={entry} innerRadius={style.innerRadius} fallbackSize={style.fallbackSize} fallback={mood?.emoji}>
+          <motion.span aria-hidden style={{ opacity: style.cardOnly }} className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75" />
+          <motion.span
+            aria-hidden
+            style={{ opacity: style.cardOnly }}
+            className="absolute left-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-black/50 px-1 text-[12px] font-bold tabular-nums text-white backdrop-blur-sm"
           >
-            <TrophyIcon size={26} />
-            Rang lista →
-          </button>
-        </li>
-      </ul>
-    </div>
+            {entry.idTable}
+          </motion.span>
+          {entry.rank != null && (
+            <motion.span aria-hidden style={{ opacity: style.cardOnly }} className="absolute right-1.5 top-1.5 text-[17px] font-bold leading-none text-white drop-shadow">
+              {medal ?? <span className="rounded-full bg-black/50 px-1.5 py-0.5 text-[11px] tabular-nums backdrop-blur-sm">{rankLabel(entry.rank)}</span>}
+            </motion.span>
+          )}
+          <motion.span aria-hidden style={{ opacity: style.cardOnly }} className="absolute inset-x-2 bottom-2 text-left text-[13px] font-semibold leading-tight text-white drop-shadow">
+            {mood && <span className="mr-0.5">{mood.emoji}</span>}
+            <span className="line-clamp-2">{tableName(entry)}</span>
+          </motion.span>
+        </TileFace>
+
+        {/* Circle badges: mood top left, rank bottom right. */}
+        {mood && (
+          <motion.span aria-hidden style={{ opacity: style.circleOnly }} className="absolute -left-0.5 -top-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-[var(--panel-strong)] text-[12px] leading-none">
+            {mood.emoji}
+          </motion.span>
+        )}
+        {entry.rank != null && (
+          <motion.span
+            aria-hidden
+            style={{ opacity: style.circleOnly }}
+            className={`absolute -bottom-0.5 -right-0.5 flex min-w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] px-1 font-bold tabular-nums leading-none ${
+              medal ? 'h-6 bg-[var(--app-bg)] text-[15px]' : 'h-[22px] bg-[var(--panel-strong)] text-[11px] text-[var(--text)]'
+            }`}
+          >
+            {medal ?? rankLabel(entry.rank)}
+          </motion.span>
+        )}
+      </motion.button>
+      <motion.span
+        aria-hidden
+        style={{ opacity: style.circleOnly }}
+        className={`pointer-events-none absolute inset-x-0 top-full mt-1 truncate text-center text-[12px] leading-tight ${
+          ring === 'unseen' ? 'font-semibold text-[var(--text)]' : 'font-medium text-[var(--text-soft)]'
+        }`}
+      >
+        {tableName(entry)}
+      </motion.span>
+    </li>
   );
 }
 
-const COLLAPSED_H = 81;
-const EXPANDED_H = CARD_H + 12;
-const BADGE_ROOM = 8;
-// Pull distance at which the cards are fully open.
-const PULL_FULL = 130;
-const SPRING = { type: 'spring', stiffness: 420, damping: 42, mass: 0.9 } as const;
+function SkeletonTile() {
+  const style = useTileStyle();
+  return (
+    <li aria-hidden className="shrink-0">
+      <motion.div className="animate-pulse bg-[var(--panel-2)]" style={{ width: style.width, height: style.height, borderRadius: style.borderRadius }} />
+    </li>
+  );
+}
 
-// One value drives everything: 0 = circles, 1 = cards. The finger sets it
-// directly while pulling at the top, a spring settles it on release, and
-// scrolling the page down folds the cards back to circles.
+function AllTile() {
+  const { openLeaderboard } = useSocial();
+  const style = useTileStyle();
+  return (
+    <li className="relative shrink-0">
+      <motion.button
+        type="button"
+        onClick={() => openLeaderboard({ focus: 'list' })}
+        aria-label="Cela rang lista"
+        className="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[var(--line-strong)] bg-[var(--panel-2)] text-[var(--blue)] transition-transform active:scale-95"
+        style={{ width: style.width, height: style.height, borderRadius: style.borderRadius }}
+      >
+        <TrophyIcon size={22} />
+        <motion.span style={{ opacity: style.cardOnly }} className="text-[13px] font-semibold">Rang lista →</motion.span>
+      </motion.button>
+      <motion.span aria-hidden style={{ opacity: style.circleOnly }} className="pointer-events-none absolute inset-x-0 top-full mt-1 text-center text-[12px] font-semibold leading-tight text-[var(--blue)]">
+        Svi →
+      </motion.span>
+    </li>
+  );
+}
+
+// Own table, pinned on the left; the others scroll under it.
+function OwnTile() {
+  const { ownEntry, currentTableId, unreadGiftCount, openLeaderboard } = useSocial();
+  const own = ownEntry ?? { idTable: Number(currentTableId) || 0, username: null, party_photo: null };
+  const style = useTileStyle();
+
+  return (
+    <motion.button
+      type="button"
+      onClick={() => openLeaderboard({ tableId: own.idTable })}
+      aria-label={`Moj profil i rang lista${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
+      className="relative block shrink-0 border border-[var(--line)] p-[2px] shadow-[var(--soft-shadow)] backdrop-blur-xl transition-transform active:scale-95"
+      style={{
+        width: style.width,
+        height: style.height,
+        borderRadius: style.borderRadius,
+        background: 'color-mix(in srgb, var(--panel) 62%, transparent)',
+      }}
+    >
+      <TileFace table={own} innerRadius={style.innerRadius} fallbackSize={style.fallbackSize}>
+        <motion.span aria-hidden style={{ opacity: style.cardOnly }} className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/75" />
+        <motion.span aria-hidden style={{ opacity: style.cardOnly }} className="absolute inset-x-0 bottom-2 flex flex-col items-center gap-1.5 text-[13px] font-semibold text-white drop-shadow">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--blue)] text-[19px] font-bold leading-none">+</span>
+          Moj profil
+        </motion.span>
+      </TileFace>
+      <motion.span
+        aria-hidden
+        style={{ opacity: style.circleOnly }}
+        className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-[var(--blue)] text-[15px] font-bold leading-none text-white"
+      >
+        +
+      </motion.span>
+      {unreadGiftCount > 0 && (
+        <span aria-hidden className="absolute -right-2 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-2 border-[var(--app-bg)] bg-pink-600 px-1 text-[11px] font-bold tabular-nums text-white">
+          🎁{unreadGiftCount > 9 ? '9+' : unreadGiftCount}
+        </span>
+      )}
+    </motion.button>
+  );
+}
+
+// The finger sets the value directly while pulling down at the top of the
+// page, a spring settles it on release, and scrolling down folds it back.
 function useStripProgress() {
   const progress = useMotionValue(1);
   const openRef = useRef(true);
@@ -327,7 +289,6 @@ function useStripProgress() {
         pulling = true;
         progress.stop();
       }
-      // A little resistance, like a rubber band, then it follows the finger.
       progress.set(Math.max(0, Math.min(1, dy / PULL_FULL)));
     };
     const onEnd = () => {
@@ -378,37 +339,61 @@ function useIsOpen(progress: MotionValue<number>) {
 export default function SocialHeader() {
   const progress = useStripProgress();
   const open = useIsOpen(progress);
+  const { storyEntries, loaded, openLeaderboard } = useSocial();
 
-  // The header grows with the value, so the menu below moves with the finger.
-  const height = useTransform(progress, [0, 1], [COLLAPSED_H + BADGE_ROOM, EXPANDED_H + BADGE_ROOM]);
-  const circlesOpacity = useTransform(progress, [0, 0.45], [1, 0]);
-  const circlesY = useTransform(progress, [0, 1], [0, 24]);
-  const cardsOpacity = useTransform(progress, [0.15, 0.7], [0, 1]);
-  const cardsScale = useTransform(progress, [0, 1], [0.82, 1]);
+  const burgerWidth = useTransform(progress, lerp(BURGER_W, 0));
+  const burgerGap = useTransform(progress, lerp(OWN_GAP, 0));
+  const burgerOpacity = useTransform(progress, [0, 0.3], [1, 0]);
+  // Right edge of the pinned block (burger + own tile): the strip starts after it.
+  const ownRight = useTransform(progress, (p) => EDGE + (BURGER_W + OWN_GAP) * (1 - p) + lerp(TILE.w[0], TILE.w[1])(p));
+  const stripPadLeft = useTransform(ownRight, (x) => x + 8);
+  const fadeFrom = useTransform(ownRight, (x) => x - 8);
+  const fadeTo = useTransform(ownRight, (x) => x + 22);
+  const mask = useMotionTemplate`linear-gradient(to right, transparent ${fadeFrom}px, black ${fadeTo}px, black calc(100% - 24px), transparent)`;
+  const labelRoom = useTransform(progress, lerp(LABEL_ROOM, 6));
 
   return (
-    // Clipped, so the two layers never spill over the search bar while they cross-fade.
-    <motion.div className="relative -mx-3 -mt-2 overflow-hidden" style={{ height }}>
-      <motion.div
-        className="absolute inset-x-0"
-        aria-hidden={open}
-        style={{ top: BADGE_ROOM, opacity: circlesOpacity, y: circlesY, pointerEvents: open ? 'none' : 'auto' }}
-      >
-        <CollapsedStrip />
-      </motion.div>
-      <motion.div
-        className="absolute inset-x-0"
-        aria-hidden={!open}
-        style={{
-          top: BADGE_ROOM - 6,
-          opacity: cardsOpacity,
-          scale: cardsScale,
-          transformOrigin: '0% 0%',
-          pointerEvents: open ? 'auto' : 'none',
-        }}
-      >
-        <ExpandedStrip />
-      </motion.div>
-    </motion.div>
+    <ProgressContext.Provider value={progress}>
+      <div className="relative -mx-3">
+        <div className="absolute top-2 z-10 flex items-start" style={{ left: EDGE }}>
+          <motion.button
+            type="button"
+            onClick={() => openLeaderboard({ focus: 'list' })}
+            aria-label="Rang lista"
+            aria-hidden={open}
+            tabIndex={open ? -1 : 0}
+            className="flex h-[62px] shrink-0 items-center justify-start overflow-hidden text-[var(--text)]"
+            style={{ width: burgerWidth, marginRight: burgerGap, opacity: burgerOpacity, pointerEvents: open ? 'none' : 'auto' }}
+          >
+            <MenuIcon size={24} className="ml-1.5 shrink-0" />
+          </motion.button>
+          <OwnTile />
+        </div>
+
+        <motion.div
+          data-swipe-ignore
+          className="no-scrollbar overflow-x-auto pt-2"
+          style={{
+            touchAction: 'pan-x',
+            paddingLeft: stripPadLeft,
+            paddingRight: EDGE,
+            paddingBottom: labelRoom,
+            maskImage: mask,
+            WebkitMaskImage: mask,
+          }}
+        >
+          <ul aria-label="Statusi stolova" className="flex w-max items-start gap-2">
+            {!loaded && Array.from({ length: 4 }).map((_, index) => <SkeletonTile key={index} />)}
+            {storyEntries.map((entry) => <StoryTile key={entry.idTable} entry={entry} />)}
+            {loaded && storyEntries.length === 0 && (
+              <li className="flex h-[62px] items-center pl-1 text-[13px] font-medium leading-snug text-[var(--text-soft)]">
+                Još niko nije aktivan.<br />Budi prvi!
+              </li>
+            )}
+            {loaded && <AllTile />}
+          </ul>
+        </motion.div>
+      </div>
+    </ProgressContext.Provider>
   );
 }

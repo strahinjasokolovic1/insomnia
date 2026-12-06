@@ -323,7 +323,7 @@ function RestaurantContent() {
         className="relative text-[var(--text)] overflow-x-clip touch-pan-y"
       >
         <header
-          className="sticky top-0 z-30 px-3 pb-3 pt-3 backdrop-blur-xl"
+          className="sticky top-0 z-30 px-3 pb-2 pt-1 backdrop-blur-xl"
           style={{ background: 'color-mix(in srgb, var(--app-bg) 86%, transparent)' }}
         >
           <SocialHeader />
