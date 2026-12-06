@@ -197,8 +197,11 @@ function StoryCard({ entry }: { entry: LeaderboardEntry }) {
           </span>
         )}
         <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/75" />
-        <span className="absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white backdrop-blur-sm">
-          Sto {entry.idTable}
+        <span
+          aria-hidden
+          className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-black/50 px-1 text-[12px] font-bold tabular-nums text-white backdrop-blur-sm"
+        >
+          {entry.idTable}
         </span>
         {entry.rank != null && (
           <span className="absolute right-1.5 top-1.5 text-[17px] font-bold leading-none text-white drop-shadow">
