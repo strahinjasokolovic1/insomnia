@@ -64,6 +64,7 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
     sentGifts,
     unreadGiftCount,
     refresh,
+    patchOwn,
     markGiftsRead,
     isUnseen,
     react,
@@ -300,33 +301,46 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
     }
   };
 
+  // The change shows at once and is sent in the background; if the server
+  // refuses, it is undone and (for text) the editor opens again.
   const handleUpdateProfile = async (changes: { username?: string; description?: string; mood?: MoodKey | null }) => {
-    if (!currentTableId || isSavingProfile) return false;
+    const isMoodOnly = Object.keys(changes).length === 1 && 'mood' in changes;
+    if (!currentTableId || (!isMoodOnly && isSavingProfile)) return false;
     const tableSessionToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (!tableSessionToken) {
       notifySessionExpired();
       return false;
     }
 
-    setIsSavingProfile(true);
+    const undo = patchOwn({
+      ...('username' in changes ? { username: changes.username?.trim() || null } : {}),
+      ...('description' in changes ? { description: changes.description?.trim() || null } : {}),
+      ...('mood' in changes ? { mood: changes.mood ?? null } : {}),
+    });
     setProfileError(null);
+    setIsEditingUsername(false);
+    setIsEditingDesc(false);
+    if (!isMoodOnly) setIsSavingProfile(true);
+    if (isMoodOnly) navigator.vibrate?.(8);
+
     const { error } = await supabase.functions.invoke('update-profile', {
       body: { tableSessionToken, ...changes },
     });
-    setIsSavingProfile(false);
+    if (!isMoodOnly) setIsSavingProfile(false);
 
     if (error) {
+      undo();
       const failure = await readFunctionError(error);
       if (failure.status === 401) {
         notifySessionExpired();
         return false;
       }
+      if ('username' in changes) setIsEditingUsername(true);
+      if ('description' in changes) setIsEditingDesc(true);
       setProfileError(failure.message);
       return false;
     }
 
-    setIsEditingUsername(false);
-    setIsEditingDesc(false);
     refresh();
     return true;
   };
@@ -646,9 +660,8 @@ export default function Leaderboard({ onOpenChange, dragProgress = 0 }: Leaderbo
                       key={option.key}
                       type="button"
                       aria-pressed={chosen}
-                      disabled={isSavingProfile}
                       onClick={() => void handleUpdateProfile({ mood: chosen ? null : option.key })}
-                      className={`flex h-[68px] flex-col items-center justify-center gap-1 rounded-2xl border px-1 text-[13px] font-semibold leading-tight transition-all active:scale-95 disabled:opacity-60 ${
+                      className={`flex h-[68px] flex-col items-center justify-center gap-1 rounded-2xl border px-1 text-[13px] font-semibold leading-tight transition-[background-color,border-color,color,transform] duration-100 active:scale-95 ${
                         chosen ? 'border-transparent bg-[var(--blue)] text-white' : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--text)]'
                       }`}
                     >

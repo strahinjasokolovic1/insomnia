@@ -1234,11 +1234,13 @@ export default function Cart({products, tableId, isWaiterCalled, isTogglingWaite
                 </AnimatePresence>
             </motion.div>
             
-            <motion.button className = {`absolute right-0 flex flex-col items-center justify-center rounded-[1.5rem] border backdrop-blur-2xl backdrop-saturate-150 shadow-[var(--soft-shadow)] font-semibold transition-colors duration-500 ${
+            <motion.button className = {`absolute right-0 flex flex-col items-center justify-center rounded-[1.5rem] border backdrop-blur-2xl backdrop-saturate-150 shadow-[var(--soft-shadow)] font-semibold transition-colors duration-150 ${
                     !isWaiterCalled
                         ? "border-[var(--line)] bg-[var(--panel)] text-emerald-500"
                         : "border-transparent bg-emerald-500 text-white"
-                } ${isTogglingWaiter ? "cursor-wait opacity-60" : ""}`}
+                }`}
+                whileTap={{ scale: 0.94 }}
+                transition={{ duration: 0.08 }}
                 type="button"
                 ref = {waiterButtonRef}
                 style = {{ height : WAITERHEIGHT, width: WAITERWIDTH, y: waiterYValue}}

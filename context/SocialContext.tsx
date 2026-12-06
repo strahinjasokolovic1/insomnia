@@ -38,6 +38,8 @@ type SocialContextValue = {
   unreadGiftCount: number;
   loaded: boolean;
   refresh: () => void;
+  /** Shows a change to the own profile at once; returns a function that undoes it. */
+  patchOwn: (changes: OwnProfilePatch) => () => void;
   markGiftsRead: () => void;
   isUnseen: (entry: LeaderboardEntry) => boolean;
   markSeen: (entry: LeaderboardEntry) => void;
@@ -48,6 +50,8 @@ type SocialContextValue = {
   openStories: (idTable: number) => void;
   closeStories: () => void;
 };
+
+export type OwnProfilePatch = Partial<Pick<LeaderboardEntry, 'username' | 'description' | 'mood'>>;
 
 const SocialContext = createContext<SocialContextValue | null>(null);
 
@@ -290,6 +294,32 @@ export function SocialProvider({ currentTableId, children }: { currentTableId: s
     toast(`🎁 Biraš piće za ${name}`, { description: 'Dodaj piće u korpu i napiši poruku.', duration: 3500 });
   }, [currentTableId]);
 
+  const patchOwn = useCallback((changes: OwnProfilePatch) => {
+    const keys = Object.keys(changes) as (keyof OwnProfilePatch)[];
+    const own = entriesRef.current.find((entry) => String(entry.idTable) === currentTableId);
+    const previous: OwnProfilePatch = {};
+    if (own) for (const key of keys) (previous as Record<string, unknown>)[key] = own[key];
+
+    const apply = (values: OwnProfilePatch) => {
+      const next = entriesRef.current.map((entry) =>
+        String(entry.idTable) === currentTableId ? { ...entry, ...values } : entry,
+      );
+      entriesRef.current = next;
+      setEntries(next);
+    };
+    apply(changes);
+    // Only undoes the fields that still hold this change, so a newer one survives.
+    return () => {
+      const now = entriesRef.current.find((entry) => String(entry.idTable) === currentTableId);
+      if (!now) return;
+      const back: OwnProfilePatch = {};
+      for (const key of keys) {
+        if (now[key] === changes[key]) (back as Record<string, unknown>)[key] = previous[key];
+      }
+      apply(back);
+    };
+  }, [currentTableId]);
+
   const ownEntry = useMemo(
     () => entries.find((entry) => String(entry.idTable) === currentTableId) ?? null,
     [entries, currentTableId],
@@ -313,6 +343,7 @@ export function SocialProvider({ currentTableId, children }: { currentTableId: s
     unreadGiftCount,
     loaded,
     refresh: () => refresh(0),
+    patchOwn,
     markGiftsRead,
     isUnseen,
     markSeen,
@@ -322,7 +353,7 @@ export function SocialProvider({ currentTableId, children }: { currentTableId: s
     storyViewerStart,
     openStories: setStoryViewerStart,
     closeStories: () => setStoryViewerStart(null),
-  }), [currentTableId, entries, ownEntry, storyEntries, messages, sentGifts, unreadGiftCount, loaded, refresh, markGiftsRead, isUnseen, markSeen, react, startGift, openLeaderboard, storyViewerStart]);
+  }), [currentTableId, entries, ownEntry, storyEntries, messages, sentGifts, unreadGiftCount, loaded, refresh, patchOwn, markGiftsRead, isUnseen, markSeen, react, startGift, openLeaderboard, storyViewerStart]);
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
