@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useTheme } from "./theme-provider";
 import { MoonIcon, SunIcon } from "./ui-icons";
 
-/** plain: a bare circle with the sun or moon emoji, for button rows. */
+/** plain: a bare circle with a thin sun or moon icon, for button rows. */
 export default function ThemeToggle({ variant = 'default' }: { variant?: 'default' | 'plain' }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -21,9 +21,9 @@ export default function ThemeToggle({ variant = 'default' }: { variant?: 'defaul
         onClick={() => setTheme(isDarkTheme ? "light" : "dark")}
         disabled={!mounted}
         aria-label={isDarkTheme ? "Svetla tema" : "Tamna tema"}
-        className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[var(--panel-2)] text-[20px] leading-none transition-transform active:scale-[0.94]"
+        className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[var(--panel-2)] text-[var(--text)] transition-transform active:scale-[0.94]"
       >
-        <span aria-hidden>{mounted ? (isDarkTheme ? "☀️" : "🌙") : ""}</span>
+        {mounted && (isDarkTheme ? <SunIcon size={21} strokeWidth={1.5} /> : <MoonIcon size={21} strokeWidth={1.5} />)}
       </button>
     );
   }
