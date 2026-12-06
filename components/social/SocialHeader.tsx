@@ -324,24 +324,32 @@ export default function SocialHeader() {
 
   return (
     <div ref={rootRef} className="relative -mx-3" style={{ ['--p' as string]: 1 }}>
-        <div className="absolute top-2 z-10 flex items-start" style={{ left: EDGE }}>
-          <motion.button
+        <div className="absolute top-2 z-10" style={{ left: EDGE }}>
+          {/* The menu button only fades in place; it does not push the own tile. */}
+          <button
             type="button"
             onClick={() => openLeaderboard({ focus: 'list' })}
             aria-label="Rang lista"
             aria-hidden={open}
             tabIndex={open ? -1 : 0}
-            className="flex h-[62px] shrink-0 items-center justify-start overflow-hidden text-[var(--text)]"
+            className="absolute left-0 top-0 flex h-[62px] items-center text-[var(--text)]"
             style={{
-              width: `calc(${BURGER_W}px * (1 - ${P}))`,
-              marginRight: `calc(${OWN_GAP}px * (1 - ${P}))`,
+              width: BURGER_W,
               opacity: `clamp(0, calc(1 - ${P} / 0.3), 1)`,
               pointerEvents: open ? 'none' : 'auto',
             }}
           >
-            <MenuIcon size={24} className="ml-1.5 shrink-0" />
-          </motion.button>
-          <OwnTile />
+            <MenuIcon size={24} className="ml-1.5" />
+          </button>
+          {/* The own tile slides with a transform, not with layout: a layout
+              offset in fractions of a pixel snaps to whole pixels every frame
+              and makes the tile shake sideways. */}
+          <div
+            className="[will-change:transform]"
+            style={{ transform: `translateX(calc(${BURGER_W + OWN_GAP}px * (1 - ${P})))` }}
+          >
+            <OwnTile />
+          </div>
         </div>
 
         <motion.div
