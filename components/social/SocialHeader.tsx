@@ -1,15 +1,12 @@
 "use client";
 
 import Image from 'next/image';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   animate,
   motion,
-  useMotionTemplate,
   useMotionValue,
   useMotionValueEvent,
-  useTransform,
-  type MotionValue,
 } from 'motion/react';
 import { useLongPress } from './useLongPress';
 import { useSocial } from '../../context/SocialContext';
@@ -44,30 +41,27 @@ const OWN_GAP = 4;
 const EDGE = 12;
 // How far a pull down at the top must go before the cards open.
 const PULL_TO_OPEN = 36;
-const SPRING = { type: 'spring', stiffness: 420, damping: 42, mass: 0.9 } as const;
+// Short and decelerating: quick to start, soft landing.
+const MORPH = { type: 'tween', duration: 0.3, ease: [0.22, 0.9, 0.3, 1] } as const;
 
-const lerp = (from: number, to: number) => (p: number) => from + (to - from) * p;
+// Every size and fade below is a calc() on --p, written once per frame on the
+// header root: the browser does the rest, no per-tile JavaScript.
+const P = 'var(--p)';
+const between = ([from, to]: [number, number], unit = 'px') => `calc(${from}${unit} + ${to - from}${unit} * ${P})`;
 
-const ProgressContext = createContext<MotionValue<number> | null>(null);
-
-function useProgress() {
-  const progress = useContext(ProgressContext);
-  if (!progress) throw new Error('useProgress outside SocialHeader');
-  return progress;
-}
+const TILE_STYLE = {
+  width: between(TILE.w),
+  height: between(TILE.h),
+  borderRadius: between(TILE.outerRadius),
+  innerRadius: between(TILE.innerRadius),
+  // Circle details fade out early, card details fade in late.
+  circleOnly: `clamp(0, calc(1 - ${P} / 0.35), 1)`,
+  cardOnly: `clamp(0, calc((${P} - 0.55) / 0.45), 1)`,
+  fallbackSize: between([21, 38]),
+};
 
 function useTileStyle() {
-  const p = useProgress();
-  return {
-    width: useTransform(p, [0, 1], TILE.w),
-    height: useTransform(p, [0, 1], TILE.h),
-    borderRadius: useTransform(p, [0, 1], TILE.outerRadius),
-    innerRadius: useTransform(p, [0, 1], TILE.innerRadius),
-    // Circle details fade out early, card details fade in late.
-    circleOnly: useTransform(p, [0, 0.35], [1, 0]),
-    cardOnly: useTransform(p, [0.55, 1], [0, 1]),
-    fallbackSize: useTransform(p, [0, 1], [21, 38]),
-  };
+  return TILE_STYLE;
 }
 
 const RING_BACKGROUND = {
@@ -84,8 +78,8 @@ function TileFace({
   children,
 }: {
   table: { idTable: number; username?: string | null; party_photo?: string | null };
-  innerRadius: MotionValue<number>;
-  fallbackSize: MotionValue<number>;
+  innerRadius: string;
+  fallbackSize: string;
   fallback?: string;
   children?: React.ReactNode;
 }) {
@@ -221,13 +215,8 @@ function OwnTile() {
       type="button"
       onClick={() => openLeaderboard({ tableId: own.idTable })}
       aria-label={`Moj profil i rang lista${unreadGiftCount ? `, ${unreadGiftCount} novih poklona` : ''}`}
-      className="relative block shrink-0 border border-[var(--line)] p-[2px] shadow-[var(--soft-shadow)] backdrop-blur-xl transition-transform active:scale-95"
-      style={{
-        width: style.width,
-        height: style.height,
-        borderRadius: style.borderRadius,
-        background: 'color-mix(in srgb, var(--panel) 62%, transparent)',
-      }}
+      className="relative block shrink-0 border border-[var(--line)] bg-[var(--panel-strong)] p-[2px] shadow-[var(--soft-shadow)] transition-transform active:scale-95"
+      style={{ width: style.width, height: style.height, borderRadius: style.borderRadius }}
     >
       <TileFace table={own} innerRadius={style.innerRadius} fallbackSize={style.fallbackSize}>
         <motion.span aria-hidden style={{ opacity: style.cardOnly }} className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/75" />
@@ -258,11 +247,13 @@ function OwnTile() {
 function useStripProgress() {
   const progress = useMotionValue(1);
   const openRef = useRef(true);
+  const [open, setOpen] = useState(true);
 
-  const settle = useCallback((open: boolean) => {
-    if (openRef.current === open) return;
-    openRef.current = open;
-    animate(progress, open ? 1 : 0, SPRING);
+  const settle = useCallback((next: boolean) => {
+    if (openRef.current === next) return;
+    openRef.current = next;
+    setOpen(next);
+    animate(progress, next ? 1 : 0, MORPH);
   }, [progress]);
 
   useEffect(() => {
@@ -316,37 +307,23 @@ function useStripProgress() {
     };
   }, [settle]);
 
-  return progress;
-}
-
-function useIsOpen(progress: MotionValue<number>) {
-  const [open, setOpen] = useState(progress.get() > 0.5);
-  useMotionValueEvent(progress, 'change', (value) => {
-    const next = value > 0.5;
-    setOpen((current) => (current === next ? current : next));
-  });
-  return open;
+  return { progress, open };
 }
 
 export default function SocialHeader() {
-  const progress = useStripProgress();
-  const open = useIsOpen(progress);
+  const { progress, open } = useStripProgress();
   const { storyEntries, loaded, openLeaderboard } = useSocial();
+  const rootRef = useRef<HTMLDivElement>(null);
 
-  const burgerWidth = useTransform(progress, lerp(BURGER_W, 0));
-  const burgerGap = useTransform(progress, lerp(OWN_GAP, 0));
-  const burgerOpacity = useTransform(progress, [0, 0.3], [1, 0]);
-  // Right edge of the pinned block (burger + own tile): the strip starts after it.
-  const ownRight = useTransform(progress, (p) => EDGE + (BURGER_W + OWN_GAP) * (1 - p) + lerp(TILE.w[0], TILE.w[1])(p));
-  const stripPadLeft = useTransform(ownRight, (x) => x + 8);
-  const fadeFrom = useTransform(ownRight, (x) => x - 8);
-  const fadeTo = useTransform(ownRight, (x) => x + 22);
-  const mask = useMotionTemplate`linear-gradient(to right, transparent ${fadeFrom}px, black ${fadeTo}px, black calc(100% - 24px), transparent)`;
-  const labelRoom = useTransform(progress, lerp(LABEL_ROOM, 6));
+  useMotionValueEvent(progress, 'change', (value) => {
+    rootRef.current?.style.setProperty('--p', value.toFixed(4));
+  });
+
+  // Right edge of the pinned block (menu button + own tile): the strip starts after it.
+  const ownRight = `calc(${EDGE}px + ${BURGER_W + OWN_GAP}px * (1 - ${P}) + ${between(TILE.w)})`;
 
   return (
-    <ProgressContext.Provider value={progress}>
-      <div className="relative -mx-3">
+    <div ref={rootRef} className="relative -mx-3" style={{ ['--p' as string]: 1 }}>
         <div className="absolute top-2 z-10 flex items-start" style={{ left: EDGE }}>
           <motion.button
             type="button"
@@ -355,7 +332,12 @@ export default function SocialHeader() {
             aria-hidden={open}
             tabIndex={open ? -1 : 0}
             className="flex h-[62px] shrink-0 items-center justify-start overflow-hidden text-[var(--text)]"
-            style={{ width: burgerWidth, marginRight: burgerGap, opacity: burgerOpacity, pointerEvents: open ? 'none' : 'auto' }}
+            style={{
+              width: `calc(${BURGER_W}px * (1 - ${P}))`,
+              marginRight: `calc(${OWN_GAP}px * (1 - ${P}))`,
+              opacity: `clamp(0, calc(1 - ${P} / 0.3), 1)`,
+              pointerEvents: open ? 'none' : 'auto',
+            }}
           >
             <MenuIcon size={24} className="ml-1.5 shrink-0" />
           </motion.button>
@@ -367,11 +349,9 @@ export default function SocialHeader() {
           className="no-scrollbar overflow-x-auto pt-2"
           style={{
             touchAction: 'pan-x',
-            paddingLeft: stripPadLeft,
+            paddingLeft: `calc(${ownRight} + 8px)`,
             paddingRight: EDGE,
-            paddingBottom: labelRoom,
-            maskImage: mask,
-            WebkitMaskImage: mask,
+            paddingBottom: between([LABEL_ROOM, 6]),
           }}
         >
           <ul aria-label="Statusi stolova" className="flex w-max items-start gap-2">
@@ -385,7 +365,16 @@ export default function SocialHeader() {
             {loaded && <AllTile />}
           </ul>
         </motion.div>
-      </div>
-    </ProgressContext.Provider>
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 h-full"
+          style={{ width: `calc(${ownRight} + 22px)`, background: 'linear-gradient(to right, var(--app-bg) calc(100% - 30px), transparent)' }}
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute right-0 top-0 h-full w-6"
+          style={{ background: 'linear-gradient(to left, var(--app-bg), transparent)' }}
+        />
+    </div>
   );
 }

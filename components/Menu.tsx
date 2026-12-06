@@ -118,7 +118,9 @@ export default function Menu({ products, hottestStats, tonightStats }: MenuProps
       };
 
   return (
-    <div className="flex flex-col">
+    // Own compositor layer: when the status strip above grows or shrinks, the
+    // menu is moved, not repainted. Nothing inside is position: fixed.
+    <div className="flex flex-col [will-change:transform]">
       {giftingTo && (
         <div className="mb-4 rounded-[1.5rem] bg-pink-600 p-4 text-white shadow-[var(--soft-shadow)]">
           <div className="flex items-center justify-between gap-3">

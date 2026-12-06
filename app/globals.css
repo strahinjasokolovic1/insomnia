@@ -214,6 +214,9 @@
     @apply font-sans;
     /* Pulling down at the top expands the status strip instead of reloading. */
     overscroll-behavior-y: none;
+    /* The status strip changes height at the top; do not shift the scroll to
+       compensate, the menu should simply follow it. */
+    overflow-anchor: none;
     min-height: 100%;
     background-color: var(--app-bg);
     color-scheme: light;
