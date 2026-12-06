@@ -42,8 +42,8 @@ const LABEL_ROOM = 19;
 const BURGER_W = 36;
 const OWN_GAP = 4;
 const EDGE = 12;
-// Pull distance at which the cards are fully open.
-const PULL_FULL = 140;
+// How far a pull down at the top must go before the cards open.
+const PULL_TO_OPEN = 36;
 const SPRING = { type: 'spring', stiffness: 420, damping: 42, mass: 0.9 } as const;
 
 const lerp = (from: number, to: number) => (p: number) => from + (to - from) * p;
@@ -252,26 +252,26 @@ function OwnTile() {
   );
 }
 
-// The finger sets the value directly while pulling down at the top of the
-// page, a spring settles it on release, and scrolling down folds it back.
+// Two states only, no in-between while the finger moves: a short pull down
+// at the top of the page opens the cards, scrolling down folds them, and a
+// spring plays the whole morph each time.
 function useStripProgress() {
   const progress = useMotionValue(1);
   const openRef = useRef(true);
 
   const settle = useCallback((open: boolean) => {
+    if (openRef.current === open) return;
     openRef.current = open;
     animate(progress, open ? 1 : 0, SPRING);
   }, [progress]);
 
   useEffect(() => {
     let start: { x: number; y: number } | null = null;
-    let pulling = false;
     const blocked = (target: EventTarget | null) =>
       target instanceof Element && !!target.closest('#cart-container, [role="dialog"], [data-sonner-toaster]');
 
     const onStart = (event: TouchEvent) => {
       start = null;
-      pulling = false;
       if (openRef.current || event.touches.length !== 1 || window.scrollY > 1 || blocked(event.target)) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     };
@@ -279,26 +279,18 @@ function useStripProgress() {
       if (!start) return;
       const dx = event.touches[0].clientX - start.x;
       const dy = event.touches[0].clientY - start.y;
-      if (!pulling) {
-        // Decide once: a mostly vertical pull down at the top of the page.
-        if (Math.hypot(dx, dy) < 6) return;
-        if (dy <= 0 || Math.abs(dx) > dy || window.scrollY > 1) {
-          start = null;
-          return;
-        }
-        pulling = true;
-        progress.stop();
+      if (window.scrollY > 1 || dy < -6 || Math.abs(dx) > Math.max(dy, 6)) {
+        start = null;
+        return;
       }
-      progress.set(Math.max(0, Math.min(1, dy / PULL_FULL)));
+      if (dy >= PULL_TO_OPEN) {
+        start = null;
+        settle(true);
+        navigator.vibrate?.(10);
+      }
     };
     const onEnd = () => {
-      if (pulling) {
-        const open = progress.get() > 0.4;
-        settle(open);
-        if (open) navigator.vibrate?.(10);
-      }
       start = null;
-      pulling = false;
     };
     const onScroll = () => {
       if (openRef.current && window.scrollY > 8) settle(false);
@@ -322,7 +314,7 @@ function useStripProgress() {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', onWheel);
     };
-  }, [progress, settle]);
+  }, [settle]);
 
   return progress;
 }
